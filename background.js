@@ -121,7 +121,8 @@ async function clipFromMenu(info, tab, wantSelection) {
         title: title,
         selection: wantSelection ? selected : "",
         text: text,
-        tags: C.parseTags(settings.defaultTags)
+        tags: C.parseTags(settings.defaultTags),
+        folderId: settings.defaultFolderId || ""
       })
     });
     var payload = await C.readJson(response);

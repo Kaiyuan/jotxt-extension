@@ -71,6 +71,11 @@
           <input id="tagsInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="tagsPlaceholder">
         </div>
 
+        <div class="field">
+          <label for="folderSelect" data-i18n="folderLabel">Folder</label>
+          <select id="folderSelect"></select>
+        </div>
+
         <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
         <button id="saveBtn" class="primary" type="button">
@@ -80,7 +85,7 @@
 
       <footer class="footer">
         <button id="settingsLink" class="link" type="button" data-i18n="settings">Settings</button>
-        <span class="version">v1.0.0</span>
+        <span class="version" id="versionLabel">v0.0.1</span>
       </footer>
     </div>
 

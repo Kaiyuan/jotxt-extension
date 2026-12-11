@@ -15,7 +15,8 @@
       username: "",
       apiKey: "",
       language: global.JOTXT_I18N.detectLanguage(),
-      defaultTags: "web-clip"
+      defaultTags: "web-clip",
+      defaultFolderId: ""
     };
   }
 
@@ -54,6 +55,7 @@
         );
         settings.defaultTags =
           String(settings.defaultTags || fallback.defaultTags).trim() || fallback.defaultTags;
+        settings.defaultFolderId = String(settings.defaultFolderId || "").trim();
         return settings;
       },
       function () {
@@ -70,6 +72,7 @@
     payload.language = global.JOTXT_I18N.normalizeLanguage(payload.language);
     payload.defaultTags =
       String(payload.defaultTags || "").trim() || defaultSettings().defaultTags;
+    payload.defaultFolderId = String(payload.defaultFolderId || "").trim();
     var data = {};
     data[STORAGE_KEY] = payload;
     return chrome.storage.local.set(data).then(function () {

@@ -11,7 +11,8 @@ var state = {
   busy: false,
   connection: null,
   status: null,
-  language: "en"
+  language: "en",
+  folders: []
 };
 
 var els = {};
@@ -40,10 +41,15 @@ async function init() {
     modePage: document.getElementById("modePage"),
     modeHint: document.getElementById("modeHint"),
     tagsInput: document.getElementById("tagsInput"),
+    folderSelect: document.getElementById("folderSelect"),
     status: document.getElementById("status"),
     saveBtn: document.getElementById("saveBtn"),
     saveLabel: document.getElementById("saveLabel")
   };
+
+  var manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
+  var versionLabel = document.getElementById("versionLabel");
+  if (manifest && manifest.version && versionLabel) versionLabel.textContent = "v" + manifest.version;
 
   state.settings = await C.loadSettings();
   state.language = state.settings.language;
@@ -53,10 +59,11 @@ async function init() {
   applyLanguage(state.language);
 
   els.tagsInput.value = state.settings.defaultTags;
+  populateFolders();
   updateCharCount();
 
   setConnection("connectionChecking", null, "pending");
-  await Promise.allSettled([loadActiveTab(), checkConnection()]);
+  await Promise.allSettled([loadActiveTab(), checkConnection(), loadFolders()]);
 }
 
 function populateLanguages() {
@@ -86,6 +93,9 @@ function wireEvents() {
     switchMode("page");
   });
   els.contentInput.addEventListener("input", updateCharCount);
+  els.folderSelect.addEventListener("change", function (event) {
+    C.patchSettings({ defaultFolderId: event.target.value }).catch(function () {});
+  });
   document.addEventListener("keydown", function (event) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
@@ -110,6 +120,7 @@ function applyLanguage(language) {
   els.languageSelect.value = language;
   I18N.apply(document, language, "appName");
   els.saveLabel.textContent = I18N.t(state.busy ? "saving" : "save", language);
+  populateFolders();
   renderStatus();
   renderConnection();
   renderModes();
@@ -208,6 +219,49 @@ function updateCharCount() {
   });
 }
 
+async function loadFolders() {
+  var settings = state.settings;
+  if (!settings || !settings.apiKey) {
+    state.folders = [];
+    populateFolders();
+    return;
+  }
+  var serviceUrl = C.normalizeServiceUrl(settings.serviceUrl);
+  if (!serviceUrl) return;
+  try {
+    var response = await fetch(C.endpoint(serviceUrl, "/api/extension/v1/folders"), {
+      method: "GET",
+      headers: C.authHeaders(settings.apiKey),
+      cache: "no-store",
+      credentials: "omit"
+    });
+    if (!response.ok) return;
+    var payload = await C.readJson(response);
+    state.folders = payload && Array.isArray(payload.folders) ? payload.folders : [];
+    populateFolders();
+  } catch (error) {
+    /* keep the current folder list */
+  }
+}
+
+function populateFolders() {
+  if (!els.folderSelect) return;
+  var selected = els.folderSelect.value || state.settings.defaultFolderId || "";
+  els.folderSelect.textContent = "";
+  var none = document.createElement("option");
+  none.value = "";
+  none.textContent = I18N.t("folderNone", state.language);
+  els.folderSelect.appendChild(none);
+  state.folders.forEach(function (folder) {
+    var option = document.createElement("option");
+    option.value = folder.id;
+    option.textContent = folder.name;
+    els.folderSelect.appendChild(option);
+  });
+  var exists = state.folders.some(function (folder) { return folder.id === selected; });
+  els.folderSelect.value = exists ? selected : "";
+}
+
 async function checkConnection() {
   var settings = state.settings;
   if (!settings || !settings.apiKey) {
@@ -293,7 +347,8 @@ async function saveClip() {
         title: title,
         selection: selection,
         text: text,
-        tags: C.parseTags(els.tagsInput.value)
+        tags: C.parseTags(els.tagsInput.value),
+        folderId: els.folderSelect.value || ""
       })
     });
     var payload = await C.readJson(response);
