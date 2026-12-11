@@ -38,11 +38,15 @@ treat the browser profile as sensitive and revoke keys you no longer use.
   article text (capped at 20,000 characters).
 - Switch between **Selection** and **Full page** with the segmented control. The
   selection mode is disabled when the page has no selection.
+- **Keep page styling** is on by default. The extension captures a sanitized HTML
+  snapshot with the page's fonts, colors, margins, lists, tables, code, and images,
+  and JOTXT renders it as a web-clip block. Editing the text turns styling off so
+  the note never mixes edited text with the original snapshot.
 - Edit the title, text, or comma-separated tags (default: `web-clip`), then press
   **Save to JOTXT** (or `Ctrl`/`Cmd` + `Enter`).
 - Right-click a page or a text selection for **Save page to JOTXT** /
-  **Save selection to JOTXT**. The background worker posts the clip and shows a
-  desktop notification for success or failure.
+  **Save selection to JOTXT**. The background worker posts the styled clip and
+  shows a desktop notification for success or failure.
 
 Saving calls `POST /api/extension/v1/capture` with:
 
@@ -52,9 +56,20 @@ Saving calls `POST /api/extension/v1/capture` with:
   "title": "Article title",
   "selection": "selected text, or an empty string",
   "text": "the content that was captured",
-  "tags": ["web-clip"]
+  "html": "sanitized styled HTML snapshot",
+  "mode": "page",
+  "background": "#ffffff",
+  "color": "#171717",
+  "tags": ["web-clip"],
+  "folderId": "fold_optional"
 }
 ```
+
+The server re-sanitizes `html` before storage. It keeps semantic tags and a
+conservative set of inline styles, and removes scripts, event handlers, forms,
+iframes, SVG, unsafe URLs, positioning, and CSS that could load remote code.
+Clipped pages may include remote images; their hosts can see that the note was
+opened, so treat clips like any other web content.
 
 ## Permissions
 
@@ -62,7 +77,7 @@ Saving calls `POST /api/extension/v1/capture` with:
 | --- | --- |
 | `storage` | Save the service URL, API key, language, and default tags locally. |
 | `activeTab` | Read the current tab only after you click the extension or use its context menu. |
-| `scripting` | Inject the readable-text extractor into the active tab. |
+| `scripting` | Inject the readable-text and styled-HTML extractor into the active tab. |
 | `contextMenus` | Add the two right-click capture actions. |
 | `notifications` | Report background capture success or failure. |
 | `host_permissions` (`http://*/*`, `https://*/*`) | Talk to a self-hosted JOTXT server at any URL you configure, and read pages you choose to clip. |

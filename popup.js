@@ -8,6 +8,8 @@ var state = {
   tab: null,
   extraction: null,
   mode: "page",
+  styleEnabled: true,
+  styleManualOff: false,
   busy: false,
   connection: null,
   status: null,
@@ -40,6 +42,8 @@ async function init() {
     modeSelection: document.getElementById("modeSelection"),
     modePage: document.getElementById("modePage"),
     modeHint: document.getElementById("modeHint"),
+    styleToggle: document.getElementById("styleToggle"),
+    styleToggleHint: document.getElementById("styleToggleHint"),
     tagsInput: document.getElementById("tagsInput"),
     folderSelect: document.getElementById("folderSelect"),
     status: document.getElementById("status"),
@@ -92,7 +96,19 @@ function wireEvents() {
   els.modePage.addEventListener("click", function () {
     switchMode("page");
   });
-  els.contentInput.addEventListener("input", updateCharCount);
+  els.contentInput.addEventListener("input", updateContent);
+  els.styleToggle.addEventListener("change", function (event) {
+    var checked = event.target.checked;
+    if (checked && state.extraction && els.contentInput.value !== sourceText()) {
+      event.target.checked = false;
+      state.styleEnabled = false;
+      state.styleManualOff = false;
+      setStatusKey("styleOffOnEdit", null, "info");
+      return;
+    }
+    state.styleEnabled = checked;
+    state.styleManualOff = !checked;
+  });
   els.folderSelect.addEventListener("change", function (event) {
     C.patchSettings({ defaultFolderId: event.target.value }).catch(function () {});
   });
@@ -174,14 +190,19 @@ async function loadActiveTab() {
     state.extraction = data;
     if (!els.titleInput.value) els.titleInput.value = data.title || "";
     state.mode = data.selection ? "selection" : "page";
+    state.styleEnabled = true;
+    state.styleManualOff = false;
     els.contentInput.value = sourceText();
     renderModes();
+    updateStyleToggle();
     updateCharCount();
     clearStatus();
   } catch (error) {
     state.extraction = null;
     state.mode = "page";
+    state.styleEnabled = false;
     renderModes();
+    updateStyleToggle();
     setStatusKey("errorCapturing", null, "error");
   }
 }
@@ -192,11 +213,40 @@ function sourceText() {
   return state.extraction.article || "";
 }
 
+function sourceHtml() {
+  if (!state.styleEnabled || !state.extraction) return "";
+  if (state.mode === "selection") return state.extraction.selectionHtml || "";
+  return state.extraction.articleHtml || "";
+}
+
+function updateContent() {
+  updateCharCount();
+  if (state.styleEnabled && state.extraction && els.contentInput.value !== sourceText()) {
+    state.styleEnabled = false;
+    updateStyleToggle();
+  }
+}
+
+function updateStyleToggle() {
+  if (!els.styleToggle) return;
+  var html =
+    state.mode === "selection"
+      ? state.extraction && state.extraction.selectionHtml
+      : state.extraction && state.extraction.articleHtml;
+  var available = Boolean(html);
+  els.styleToggle.disabled = !available;
+  els.styleToggle.checked = available && state.styleEnabled;
+  if (els.styleToggleHint) els.styleToggleHint.hidden = !available;
+}
+
 function switchMode(mode) {
   if (mode === "selection" && !(state.extraction && state.extraction.selection)) return;
   state.mode = mode;
+  if (!state.styleManualOff) state.styleEnabled = true;
+  if (state.styleEnabled) clearStatus();
   els.contentInput.value = sourceText();
   renderModes();
+  updateStyleToggle();
   updateCharCount();
 }
 
@@ -328,7 +378,7 @@ async function saveClip() {
     els.titleInput.focus();
     return;
   }
-  if (!text) {
+  if (!text && !sourceHtml()) {
     setStatusKey("errorEmpty", null, "error");
     els.contentInput.focus();
     return;
@@ -347,6 +397,10 @@ async function saveClip() {
         title: title,
         selection: selection,
         text: text,
+        html: sourceHtml(),
+        mode: state.mode,
+        background: (state.extraction && state.extraction.background) || "",
+        color: (state.extraction && state.extraction.color) || "",
         tags: C.parseTags(els.tagsInput.value),
         folderId: els.folderSelect.value || ""
       })

@@ -100,7 +100,8 @@ async function clipFromMenu(info, tab, wantSelection) {
 
     var selected = data.selection || info.selectionText || "";
     var text = wantSelection ? selected : data.article;
-    if (!text || !text.trim()) {
+    var markup = wantSelection ? data.selectionHtml : data.articleHtml;
+    if ((!text || !text.trim()) && !markup) {
       showNotification(
         language,
         "notifyNoContentTitle",
@@ -121,6 +122,10 @@ async function clipFromMenu(info, tab, wantSelection) {
         title: title,
         selection: wantSelection ? selected : "",
         text: text,
+        html: markup || "",
+        mode: wantSelection ? "selection" : "page",
+        background: data.background || "",
+        color: data.color || "",
         tags: C.parseTags(settings.defaultTags),
         folderId: settings.defaultFolderId || ""
       })

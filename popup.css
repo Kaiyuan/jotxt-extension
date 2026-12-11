@@ -357,6 +357,46 @@ textarea {
   cursor: not-allowed;
 }
 
+.style-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.style-toggle input {
+  width: 13px;
+  height: 13px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.style-toggle__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.style-toggle__hint {
+  color: var(--muted);
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.style-toggle input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.style-toggle:has(input:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .hint {
   margin: 0;
   color: var(--muted);
