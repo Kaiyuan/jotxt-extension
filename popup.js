@@ -1,0 +1,376 @@
+"use strict";
+
+var C = JOTXT_COMMON;
+var I18N = JOTXT_I18N;
+
+var state = {
+  settings: null,
+  tab: null,
+  extraction: null,
+  mode: "page",
+  busy: false,
+  connection: null,
+  status: null,
+  language: "en"
+};
+
+var els = {};
+
+document.addEventListener("DOMContentLoaded", function () {
+  init().catch(function (error) {
+    console.error("JOTXT popup:", error);
+    setStatus(
+      (error && error.message) || "The clipper could not start. Open Settings and try again.",
+      "error"
+    );
+  });
+});
+
+async function init() {
+  els = {
+    connection: document.getElementById("connection"),
+    connectionText: document.getElementById("connectionText"),
+    languageSelect: document.getElementById("languageSelect"),
+    settingsBtn: document.getElementById("settingsBtn"),
+    settingsLink: document.getElementById("settingsLink"),
+    titleInput: document.getElementById("titleInput"),
+    contentInput: document.getElementById("contentInput"),
+    charCount: document.getElementById("charCount"),
+    modeSelection: document.getElementById("modeSelection"),
+    modePage: document.getElementById("modePage"),
+    modeHint: document.getElementById("modeHint"),
+    tagsInput: document.getElementById("tagsInput"),
+    status: document.getElementById("status"),
+    saveBtn: document.getElementById("saveBtn"),
+    saveLabel: document.getElementById("saveLabel")
+  };
+
+  state.settings = await C.loadSettings();
+  state.language = state.settings.language;
+
+  populateLanguages();
+  wireEvents();
+  applyLanguage(state.language);
+
+  els.tagsInput.value = state.settings.defaultTags;
+  updateCharCount();
+
+  setConnection("connectionChecking", null, "pending");
+  await Promise.allSettled([loadActiveTab(), checkConnection()]);
+}
+
+function populateLanguages() {
+  els.languageSelect.textContent = "";
+  I18N.LANGUAGES.forEach(function (language) {
+    var option = document.createElement("option");
+    option.value = language.code;
+    option.textContent = language.label;
+    els.languageSelect.appendChild(option);
+  });
+  els.languageSelect.value = state.language;
+}
+
+function wireEvents() {
+  els.saveBtn.addEventListener("click", function () {
+    saveClip();
+  });
+  els.settingsBtn.addEventListener("click", openOptions);
+  els.settingsLink.addEventListener("click", openOptions);
+  els.languageSelect.addEventListener("change", function (event) {
+    changeLanguage(event.target.value);
+  });
+  els.modeSelection.addEventListener("click", function () {
+    switchMode("selection");
+  });
+  els.modePage.addEventListener("click", function () {
+    switchMode("page");
+  });
+  els.contentInput.addEventListener("input", updateCharCount);
+  document.addEventListener("keydown", function (event) {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      saveClip();
+    }
+  });
+}
+
+async function changeLanguage(value) {
+  var language = I18N.normalizeLanguage(value);
+  try {
+    state.settings = await C.patchSettings({ language: language });
+    state.language = language;
+    applyLanguage(language);
+  } catch (error) {
+    setStatus(String(error && error.message ? error.message : error), "error");
+  }
+}
+
+function applyLanguage(language) {
+  state.language = language;
+  els.languageSelect.value = language;
+  I18N.apply(document, language, "appName");
+  els.saveLabel.textContent = I18N.t(state.busy ? "saving" : "save", language);
+  renderStatus();
+  renderConnection();
+  renderModes();
+  updateCharCount();
+}
+
+function openOptions() {
+  var result = chrome.runtime.openOptionsPage();
+  if (result && typeof result.catch === "function") {
+    result.catch(function () {
+      chrome.tabs.create({ url: chrome.runtime.getURL("options.html") });
+    });
+  }
+}
+
+async function loadActiveTab() {
+  setStatusKey("readingPage", null, "info");
+
+  var tabs;
+  try {
+    tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  } catch (error) {
+    setStatusKey("errorCapturing", null, "error");
+    return;
+  }
+
+  var tab = tabs && tabs[0];
+  state.tab = tab;
+
+  if (!tab || typeof tab.id !== "number") {
+    setStatusKey("errorCapturing", null, "error");
+    return;
+  }
+
+  els.titleInput.value = tab.title || "";
+
+  if (!/^https?:/i.test(tab.url || "")) {
+    setStatusKey("errorCapturing", null, "error");
+    return;
+  }
+
+  try {
+    var results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: C.extractFromPage,
+      args: [C.MAX_CONTENT]
+    });
+    var data = results && results[0] ? results[0].result : null;
+    if (!data) throw new Error("The page returned no content.");
+
+    state.extraction = data;
+    if (!els.titleInput.value) els.titleInput.value = data.title || "";
+    state.mode = data.selection ? "selection" : "page";
+    els.contentInput.value = sourceText();
+    renderModes();
+    updateCharCount();
+    clearStatus();
+  } catch (error) {
+    state.extraction = null;
+    state.mode = "page";
+    renderModes();
+    setStatusKey("errorCapturing", null, "error");
+  }
+}
+
+function sourceText() {
+  if (!state.extraction) return "";
+  if (state.mode === "selection") return state.extraction.selection || "";
+  return state.extraction.article || "";
+}
+
+function switchMode(mode) {
+  if (mode === "selection" && !(state.extraction && state.extraction.selection)) return;
+  state.mode = mode;
+  els.contentInput.value = sourceText();
+  renderModes();
+  updateCharCount();
+}
+
+function renderModes() {
+  var hasSelection = !!(state.extraction && state.extraction.selection);
+  if (state.mode === "selection" && !hasSelection) state.mode = "page";
+
+  els.modeSelection.disabled = !hasSelection;
+  els.modeSelection.setAttribute("aria-pressed", state.mode === "selection" ? "true" : "false");
+  els.modePage.setAttribute("aria-pressed", state.mode === "page" ? "true" : "false");
+  els.modeHint.hidden = !(state.extraction && !hasSelection && state.extraction.article);
+}
+
+function updateCharCount() {
+  var count = els.contentInput ? els.contentInput.value.length : 0;
+  if (!els.charCount) return;
+  els.charCount.textContent = I18N.t("charCount", state.language, {
+    count: count,
+    max: C.MAX_CONTENT
+  });
+}
+
+async function checkConnection() {
+  var settings = state.settings;
+  if (!settings || !settings.apiKey) {
+    setConnection("connectionNotConfigured", null, "idle");
+    return;
+  }
+
+  var serviceUrl = C.normalizeServiceUrl(settings.serviceUrl);
+  if (!serviceUrl) {
+    setConnection("connectionNotConfigured", null, "idle");
+    return;
+  }
+
+  setConnection("connectionChecking", null, "pending");
+  try {
+    var response = await fetch(C.endpoint(serviceUrl, "/api/extension/v1/me"), {
+      method: "GET",
+      headers: C.authHeaders(settings.apiKey),
+      cache: "no-store",
+      credentials: "omit"
+    });
+    var payload = await C.readJson(response);
+    if (!response.ok) {
+      setConnection("connectionFailed", { status: response.status }, "error");
+      return;
+    }
+    var user = payload && payload.user ? payload.user : {};
+    var name = user.username || user.email || settings.username || "";
+    if (name) {
+      setConnection("connectionConnectedAs", { name: name }, "ok");
+    } else {
+      setConnection("connectionConnected", null, "ok");
+    }
+  } catch (error) {
+    setConnection("connectionOffline", null, "error");
+  }
+}
+
+async function saveClip() {
+  if (state.busy) return;
+
+  var settings = await C.loadSettings();
+  state.settings = settings;
+
+  var serviceUrl = C.normalizeServiceUrl(settings.serviceUrl);
+  if (!serviceUrl) {
+    setStatusKey("errorServiceUrl", null, "error");
+    return;
+  }
+  if (!settings.apiKey) {
+    setStatusKey("errorApiKey", null, "error");
+    return;
+  }
+
+  var title = els.titleInput.value.trim();
+  var text = els.contentInput.value.trim();
+  var selection =
+    state.mode === "selection" && state.extraction ? state.extraction.selection || "" : "";
+  var url =
+    (state.extraction && state.extraction.url) || (state.tab && state.tab.url) || "";
+
+  if (!title) {
+    setStatusKey("errorTitle", null, "error");
+    els.titleInput.focus();
+    return;
+  }
+  if (!text) {
+    setStatusKey("errorEmpty", null, "error");
+    els.contentInput.focus();
+    return;
+  }
+
+  setBusy(true);
+  setStatusKey("saving", null, "info");
+
+  try {
+    var response = await fetch(C.endpoint(serviceUrl, "/api/extension/v1/capture"), {
+      method: "POST",
+      headers: C.authHeaders(settings.apiKey),
+      credentials: "omit",
+      body: JSON.stringify({
+        url: url,
+        title: title,
+        selection: selection,
+        text: text,
+        tags: C.parseTags(els.tagsInput.value)
+      })
+    });
+    var payload = await C.readJson(response);
+    if (!response.ok) {
+      var message =
+        payload && typeof payload.error === "string" && payload.error
+          ? payload.error
+          : I18N.t("errorHttp", state.language, { status: response.status });
+      throw new Error(message);
+    }
+    setStatusKey("saved", null, "success");
+  } catch (error) {
+    var textMessage =
+      error && error.name === "TypeError"
+        ? I18N.t("errorNetwork", state.language)
+        : (error && error.message) || I18N.t("errorNetwork", state.language);
+    setStatus(textMessage, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  els.saveBtn.disabled = busy;
+  els.saveBtn.setAttribute("aria-busy", busy ? "true" : "false");
+  els.saveLabel.textContent = I18N.t(busy ? "saving" : "save", state.language);
+}
+
+function setConnection(key, vars, tone) {
+  state.connection = { key: key, vars: vars, tone: tone };
+  renderConnection();
+}
+
+function renderConnection() {
+  if (!els.connection) return;
+  var connection = state.connection || {
+    key: "connectionNotConfigured",
+    vars: null,
+    tone: "idle"
+  };
+  els.connection.dataset.state = connection.tone;
+  els.connectionText.textContent = I18N.t(
+    connection.key,
+    state.language,
+    connection.vars
+  );
+  els.connection.title = els.connectionText.textContent;
+}
+
+function setStatus(message, tone) {
+  state.status = { text: message, tone: tone };
+  renderStatus();
+}
+
+function setStatusKey(key, vars, tone) {
+  state.status = { key: key, vars: vars, tone: tone };
+  renderStatus();
+}
+
+function clearStatus() {
+  state.status = null;
+  renderStatus();
+}
+
+function renderStatus() {
+  if (!els.status) return;
+  var status = state.status;
+  if (!status) {
+    els.status.hidden = true;
+    els.status.textContent = "";
+    els.status.removeAttribute("data-tone");
+    return;
+  }
+  els.status.hidden = false;
+  els.status.dataset.tone = status.tone || "info";
+  els.status.textContent = status.key
+    ? I18N.t(status.key, state.language, status.vars)
+    : status.text || "";
+}

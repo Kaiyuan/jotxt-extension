@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JOTXT Web Clipper</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="icons/icon48.png" alt="" width="34" height="34">
+          <div class="brand-copy">
+            <span class="brand-name">JOTXT</span>
+            <span class="brand-sub" data-i18n="popupSubtitle">Save the page you are reading</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="language-wrap">
+            <span class="sr-only" data-i18n="languageLabel">Language</span>
+            <select id="languageSelect" class="language-select"></select>
+          </label>
+          <button id="settingsBtn" class="icon-btn" type="button" data-i18n-aria-label="settings" data-i18n-title="settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path>
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.11A1.7 1.7 0 0 0 4.67 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.11a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.61.87 1.02 1.54 1.03H21a2 2 0 1 1 0 4h-.11A1.7 1.7 0 0 0 19.4 15Z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="connection" class="connection" data-state="idle" role="status">
+        <span class="connection-dot" aria-hidden="true"></span>
+        <span id="connectionText" class="connection-text"></span>
+      </div>
+
+      <main class="form">
+        <div class="field">
+          <label for="titleInput" data-i18n="titleLabel">Title</label>
+          <input id="titleInput" type="text" maxlength="300" autocomplete="off" spellcheck="false" data-i18n-placeholder="titlePlaceholder">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="contentInput" data-i18n="contentLabel">Content</label>
+            <span id="charCount" class="count"></span>
+          </div>
+          <div class="mode-switch" role="group" data-i18n-aria-label="captureModeLabel">
+            <button id="modeSelection" class="mode-btn" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 7h10M4 12h16M4 17h7"></path>
+                <path d="M16 5v4M14 7h4"></path>
+              </svg>
+              <span data-i18n="modeSelection">Selection</span>
+            </button>
+            <button id="modePage" class="mode-btn" type="button" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+                <path d="M8 8h8M8 12h8M8 16h5"></path>
+              </svg>
+              <span data-i18n="modePage">Full page</span>
+            </button>
+          </div>
+          <textarea id="contentInput" maxlength="20000" spellcheck="false"></textarea>
+          <p id="modeHint" class="hint" data-i18n="modeSelectionEmpty" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="tagsInput" data-i18n="tagsLabel">Tags</label>
+          <input id="tagsInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="tagsPlaceholder">
+        </div>
+
+        <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+        <button id="saveBtn" class="primary" type="button">
+          <span id="saveLabel" data-i18n="save">Save to JOTXT</span>
+        </button>
+      </main>
+
+      <footer class="footer">
+        <button id="settingsLink" class="link" type="button" data-i18n="settings">Settings</button>
+        <span class="version">v1.0.0</span>
+      </footer>
+    </div>
+
+    <script src="i18n.js"></script>
+    <script src="common.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
