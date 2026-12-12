@@ -87,6 +87,24 @@ function Find-Chrome {
   return $null
 }
 
+function Invoke-Native {
+  param(
+    [Parameter(Mandatory = $true)][string]$FilePath,
+    [string[]]$Arguments
+  )
+  # Windows PowerShell 5.1 turns native stderr into an error record. Relax the
+  # preference just for the call and discard both streams; callers inspect the
+  # exit code instead.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $FilePath @Arguments 2>&1 | Out-Null
+    return $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
 function Write-PublicKey {
   $openssl = Find-OpenSSL
   if (-not $openssl) {
@@ -97,8 +115,8 @@ function Write-PublicKey {
   }
   New-Item -ItemType Directory -Path $Dist -Force | Out-Null
   $public = Join-Path $Dist "jotxt-extension-public.pem"
-  & $openssl rsa -in $KeyPath -pubout -out $public 2>$null
-  if ($LASTEXITCODE -ne 0) {
+  $code = Invoke-Native $openssl @("rsa", "-in", $KeyPath, "-pubout", "-out", $public)
+  if ($code -ne 0) {
     throw "Could not read the private key. Check the file and its permissions."
   }
   Write-Host "Public key: $public"
@@ -149,11 +167,11 @@ if ($InitKey) {
   if (Test-Path $KeyPath) {
     throw "Refusing to overwrite the existing key: $KeyPath. Move it aside first."
   }
-  & $openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $KeyPath
-  if ($LASTEXITCODE -ne 0) { throw "openssl could not create the signing key." }
+  $code = Invoke-Native $openssl @("genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", $KeyPath)
+  if ($code -ne 0) { throw "openssl could not create the signing key." }
   $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-  icacls $KeyPath /inheritance:r /grant:r "${identity}:(R,W)" | Out-Null
-  if ($LASTEXITCODE -ne 0) {
+  $acl = Invoke-Native "icacls" @($KeyPath, "/inheritance:r", "/grant:r", "${identity}:(R,W)")
+  if ($acl -ne 0) {
     Write-Warning "Could not restrict the key file ACL. Check permissions manually."
   }
   Write-Host "Created private key: $KeyPath"
@@ -203,7 +221,7 @@ if (Test-Path $packProfile) { Remove-Item $packProfile -Recurse -Force }
 $packed = Join-Path $Dist "package.crx"
 if (Test-Path $packed) { Remove-Item $packed -Force }
 
-& $chrome "--pack-extension=$Stage" "--pack-extension-key=$KeyPath" "--user-data-dir=$packProfile" --no-first-run --no-default-browser-check
+Invoke-Native $chrome @("--pack-extension=$Stage", "--pack-extension-key=$KeyPath", "--user-data-dir=$packProfile", "--no-first-run", "--no-default-browser-check") | Out-Null
 if (-not (Test-Path $packed)) {
   Start-Sleep -Milliseconds 700
 }
