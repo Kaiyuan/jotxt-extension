@@ -122,9 +122,15 @@ want every future update to be signed with a key you control, so a compromised
 Google account cannot push an update by itself.
 
 ```bash
-tools/sign-extension.sh --init-key   # once; creates the gitignored keys/jotxt-extension.pem
+tools/sign-extension.sh --init-key   # once; creates the private and public keys
+tools/sign-extension.sh --public-key # print dist/jotxt-extension-public.pem
 tools/sign-extension.sh              # clean ZIP + signed dist/jotxt-extension-<version>.crx
 ```
+
+`--init-key` creates `keys/jotxt-extension.pem` (private) and
+`dist/jotxt-extension-public.pem` (public). If the public key file is missing
+later, `--public-key` regenerates and prints it without needing Chrome. Chrome
+or Chromium is only required for the final CRX signing step.
 
 Then:
 

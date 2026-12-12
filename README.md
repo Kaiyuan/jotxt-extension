@@ -52,15 +52,21 @@ without it. If you opt in, every later update must be a CRX signed with your
 key:
 
 ```bash
-tools/sign-extension.sh --init-key   # once; writes the gitignored keys/jotxt-extension.pem
+tools/sign-extension.sh --init-key   # once; writes the private key and the public key
+tools/sign-extension.sh --public-key # print/copy dist/jotxt-extension-public.pem
 tools/sign-extension.sh              # clean ZIP + signed CRX
 # paste dist/jotxt-extension-public.pem into Package → Verified CRX Uploads
 ```
 
+`--init-key` writes `keys/jotxt-extension.pem` (private) and
+`dist/jotxt-extension-public.pem` (public). `--public-key` only rewrites and
+prints the public key, so you can copy it into the dashboard without Chrome.
+Chrome or Chromium is required only for the final CRX signing step; set
+`CHROME_BIN` if it is not on your `PATH`.
+
 Keep the private key offline and backed up. Losing it requires Chrome Web Store
 support and can take up to a week to recover. Never commit or upload the private
-key; only the public key is shared with the store. Set `CHROME_BIN` if Chrome is
-not on your `PATH`.
+key; only the public key is shared with the store.
 
 ## Configure
 

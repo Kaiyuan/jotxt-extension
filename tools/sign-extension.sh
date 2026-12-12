@@ -5,9 +5,10 @@
 # never be committed. Read README.md → "Optional: Verified CRX Uploads" first.
 #
 # Usage:
-#   tools/sign-extension.sh --init-key   generate keys/jotxt-extension.pem once
-#   tools/sign-extension.sh --zip-only   build dist/jotxt-extension-<version>.zip
-#   tools/sign-extension.sh              build the ZIP and a signed CRX
+#   tools/sign-extension.sh --init-key    generate the key pair once (private + public)
+#   tools/sign-extension.sh --public-key  rewrite dist/jotxt-extension-public.pem
+#   tools/sign-extension.sh --zip-only    build dist/jotxt-extension-<version>.zip
+#   tools/sign-extension.sh               build the ZIP and a signed CRX
 #
 set -euo pipefail
 
@@ -19,7 +20,28 @@ STAGE="$DIST/package"
 CHROME_BIN="${CHROME_BIN:-}"
 
 usage() {
-  sed -n '5,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Build a clean Chrome Web Store package and, optionally, a signed CRX for
+"Verified CRX Uploads". The private key never leaves this machine and must
+never be committed. Read README.md → "Optional: Verified CRX Uploads" first.
+
+Usage:
+  tools/sign-extension.sh --init-key    generate the key pair once (private + public)
+  tools/sign-extension.sh --public-key  rewrite dist/jotxt-extension-public.pem
+  tools/sign-extension.sh --zip-only    build dist/jotxt-extension-<version>.zip
+  tools/sign-extension.sh               build the ZIP and a signed CRX
+EOF
+}
+
+write_public_key() {
+  if ! command -v openssl >/dev/null 2>&1; then
+    echo "openssl is required to extract the public key." >&2
+    return 1
+  fi
+  mkdir -p "$DIST"
+  PUBLIC_KEY="$DIST/jotxt-extension-public.pem"
+  openssl rsa -in "$KEY" -pubout -out "$PUBLIC_KEY" 2>/dev/null
+  echo "Public key: $PUBLIC_KEY"
 }
 
 detect_chrome() {
@@ -99,9 +121,21 @@ case "${1:-}" in
     }
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$KEY"
     chmod 600 "$KEY"
-    echo "Created $KEY"
-    echo "Back it up somewhere safe. Losing it requires Chrome Web Store support"
-    echo "and can take up to a week to recover."
+    echo "Created private key: $KEY"
+    write_public_key
+    echo "Back the private key up somewhere safe. Losing it requires Chrome Web"
+    echo "Store support and can take up to a week to recover."
+    exit 0
+    ;;
+  --public-key)
+    if [[ ! -f "$KEY" ]]; then
+      echo "No signing key found at: $KEY" >&2
+      echo "Create one once with: tools/sign-extension.sh --init-key" >&2
+      exit 1
+    fi
+    write_public_key
+    echo
+    cat "$DIST/jotxt-extension-public.pem"
     exit 0
     ;;
   --zip-only) ZIP_ONLY=1 ;;
@@ -153,8 +187,7 @@ if ! command -v openssl >/dev/null 2>&1; then
   echo "openssl is required to extract the public key." >&2
   exit 1
 fi
-PUBLIC_KEY="$DIST/jotxt-extension-public.pem"
-openssl rsa -in "$KEY" -pubout -out "$PUBLIC_KEY" 2>/dev/null
+write_public_key
 
 PACKED="$DIST/package.crx"
 rm -f "$PACKED"
