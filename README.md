@@ -1,8 +1,10 @@
 # JOTXT Web Clipper
 
 A Manifest V3 extension for Chrome and Edge that clips the page you are reading,
-or just your selected text, into a self-hosted [JOTXT](../jotxt/README.md) workspace.
+or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
 There is no build step and no external dependency: load the folder as-is.
+
+**License:** [GPL-3.0-or-later](LICENSE)
 
 ## Install (Chrome or Edge)
 
@@ -99,6 +101,18 @@ jotxt-extension/
 ├── icons/             SVG source plus 16/48/128 PNGs
 └── README.md
 ```
+
+## License
+
+JOTXT Web Clipper is free software licensed under the **GNU General Public
+License, version 3 or later** (GPL-3.0-or-later). You may redistribute and/or
+modify it under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+See [`LICENSE`](LICENSE) for the complete license text and [`NOTICE`](NOTICE)
+for the copyright notice. Third-party dependencies and bundled assets remain
+under their respective licenses.
 
 ## Troubleshooting
 
