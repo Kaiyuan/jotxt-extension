@@ -192,10 +192,10 @@ if (-not $chrome) {
   throw "Chrome was not found. Install Google Chrome or pass -ChromePath 'C:\Program Files\Google\Chrome\Application\chrome.exe'."
 }
 
-$publicKey = Join-Path $Dist "jotxt-extension-public.pem"
+$publicKeyPath = Join-Path $Dist "jotxt-extension-public.pem"
 if (Find-OpenSSL) {
-  $publicKey = Write-PublicKey
-} elseif (-not (Test-Path $publicKey)) {
+  $publicKeyPath = Write-PublicKey
+} elseif (-not (Test-Path $publicKeyPath)) {
   throw "openssl.exe was not found and dist\jotxt-extension-public.pem is missing. Install Git for Windows or OpenSSL, or copy the public key file."
 }
 $packProfile = Join-Path $Dist ".chrome-pack-profile"
@@ -216,7 +216,7 @@ Move-Item $packed $output -Force
 Remove-Item $packProfile -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "Signed package: $output"
-Write-Host "Public key:     $publicKey"
+Write-Host "Public key:     $publicKeyPath"
 Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  1. Chrome Web Store -> Package -> Verified CRX Uploads -> Opt In."
