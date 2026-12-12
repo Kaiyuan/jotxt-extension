@@ -28,6 +28,14 @@ label alongside the numeric version. The popup and options pages also show a
 small **BETA** badge. To promote a stable store release, remove the suffix,
 remove `version_name`, and bump `version` in `manifest.json`.
 
+## Privacy and store submission
+
+The public privacy policy is at
+<https://kaiyuan.github.io/jotxt/privacy.html>. It explains what the extension
+reads, where clips go, and what stays on the device. Copy-paste text for every
+Chrome Web Store “Privacy practices” field (permissions, single purpose, and data
+usage) is in [`CHROME-WEB-STORE.md`](CHROME-WEB-STORE.md).
+
 ## Configure
 
 Open the extension's **Settings** page (the gear in the popup, or *Details → Extension
