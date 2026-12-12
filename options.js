@@ -16,7 +16,9 @@ var els = {};
 document.addEventListener("DOMContentLoaded", function () {
   var manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
   var versionLabel = document.getElementById("versionLabel");
-  if (manifest && manifest.version && versionLabel) versionLabel.textContent = "v" + manifest.version;
+  if (manifest && (manifest.version_name || manifest.version) && versionLabel) {
+    versionLabel.textContent = "v" + (manifest.version_name || manifest.version);
+  }
 
   init().catch(function (error) {
     console.error("JOTXT options:", error);

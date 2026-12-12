@@ -374,3 +374,17 @@ input::placeholder {
     transition-duration: 0.001ms !important;
   }
 }
+
+.beta-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  vertical-align: 3px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 999px;
+}

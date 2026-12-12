@@ -1,5 +1,9 @@
 # JOTXT Web Clipper
 
+> **Beta.** This clipper is currently published as a beta. The beta marker lives in
+> `manifest.json` (`name` and `version_name`) and is shown in the popup and options
+> pages. Remove those markers when promoting a stable Chrome Web Store release.
+
 A Manifest V3 extension for Chrome and Edge that clips the page you are reading,
 or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
 There is no build step and no external dependency: load the folder as-is.
@@ -15,6 +19,14 @@ There is no build step and no external dependency: load the folder as-is.
 5. Pin **JOTXT Web Clipper** to the toolbar.
 
 Updates are picked up by pressing **Reload** on the extension card after files change.
+
+## Beta status
+
+`manifest.json` marks this build as beta in two supported ways: the extension name
+ends with `(Beta)`, and `version_name` is `0.0.2 beta` so Chrome shows the beta
+label alongside the numeric version. The popup and options pages also show a
+small **BETA** badge. To promote a stable store release, remove the suffix,
+remove `version_name`, and bump `version` in `manifest.json`.
 
 ## Configure
 
