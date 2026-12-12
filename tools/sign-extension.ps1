@@ -1,0 +1,226 @@
+<#
+.SYNOPSIS
+  Build a clean Chrome Web Store package and optionally sign a CRX on Windows.
+
+.DESCRIPTION
+  Mirrors tools/sign-extension.sh. The private key never leaves this machine
+  and must never be committed. Chrome or Chromium is only required for the
+  final CRX signing step.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -InitKey
+  powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -PublicKey
+  powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -ZipOnly
+  powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1
+#>
+[CmdletBinding()]
+param(
+  [switch]$InitKey,
+  [switch]$PublicKey,
+  [switch]$ZipOnly,
+  [string]$KeyPath = "",
+  [string]$ChromePath = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+$Root = Split-Path -Parent $PSScriptRoot
+if (-not $KeyPath) {
+  $KeyPath = Join-Path $Root "keys\jotxt-extension.pem"
+}
+$Dist = Join-Path $Root "dist"
+$Stage = Join-Path $Dist "package"
+$ManifestPath = Join-Path $Root "manifest.json"
+
+function Find-OpenSSL {
+  $command = Get-Command openssl.exe -ErrorAction SilentlyContinue
+  if ($command) { return $command.Source }
+  $pf86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+  $git86 = if ($pf86) { Join-Path $pf86 "Git\usr\bin\openssl.exe" } else { $null }
+  $candidates = @(
+    (Join-Path $env:ProgramFiles "Git\usr\bin\openssl.exe"),
+    $git86,
+    (Join-Path $env:ProgramFiles "OpenSSL-Win64\bin\openssl.exe"),
+    (Join-Path $env:ProgramFiles "OpenSSL-Win32\bin\openssl.exe"),
+    "C:\ProgramData\chocolatey\bin\openssl.exe"
+  )
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path $candidate)) { return $candidate }
+  }
+  return $null
+}
+
+function Find-Chrome {
+  if ($ChromePath) {
+    if (-not (Test-Path $ChromePath)) {
+      throw "Chrome was not found at: $ChromePath"
+    }
+    return $ChromePath
+  }
+  if ($env:CHROME_BIN -and (Test-Path $env:CHROME_BIN)) {
+    return $env:CHROME_BIN
+  }
+  $command = Get-Command chrome.exe -ErrorAction SilentlyContinue
+  if ($command) { return $command.Source }
+  $registryKeys = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+    "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+  )
+  foreach ($key in $registryKeys) {
+    try {
+      $value = (Get-Item -Path $key -ErrorAction Stop).GetValue("")
+      if ($value -and (Test-Path $value)) { return $value }
+    } catch {
+      # Key not present; try the next location.
+    }
+  }
+  $pf86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+  $chrome86 = if ($pf86) { Join-Path $pf86 "Google\Chrome\Application\chrome.exe" } else { $null }
+  $candidates = @(
+    (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
+    $chrome86,
+    (Join-Path $env:LOCALAPPDATA "Google\Chrome\Application\chrome.exe")
+  )
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path $candidate)) { return $candidate }
+  }
+  return $null
+}
+
+function Write-PublicKey {
+  $openssl = Find-OpenSSL
+  if (-not $openssl) {
+    throw "openssl.exe not found. Install Git for Windows or OpenSSL, or copy an existing public key."
+  }
+  if (-not (Test-Path $KeyPath)) {
+    throw "No private key at $KeyPath. Create one once with -InitKey, or pass -KeyPath."
+  }
+  New-Item -ItemType Directory -Path $Dist -Force | Out-Null
+  $public = Join-Path $Dist "jotxt-extension-public.pem"
+  & $openssl rsa -in $KeyPath -pubout -out $public 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the private key. Check the file and its permissions."
+  }
+  Write-Host "Public key: $public"
+  return $public
+}
+
+function New-Stage {
+  if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
+  New-Item -ItemType Directory -Path (Join-Path $Stage "icons") -Force | Out-Null
+  $files = @(
+    "manifest.json",
+    "background.js",
+    "common.js",
+    "i18n.js",
+    "popup.html",
+    "popup.css",
+    "popup.js",
+    "options.html",
+    "options.css",
+    "options.js",
+    "LICENSE",
+    "NOTICE"
+  )
+  foreach ($file in $files) {
+    Copy-Item (Join-Path $Root $file) (Join-Path $Stage $file) -Force
+  }
+  Copy-Item (Join-Path $Root "icons\*") (Join-Path $Stage "icons") -Force
+}
+
+function New-Zip([string]$Path) {
+  if (Test-Path $Path) { Remove-Item $Path -Force }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $Stage,
+    $Path,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false
+  )
+}
+
+if ($InitKey) {
+  $openssl = Find-OpenSSL
+  if (-not $openssl) {
+    throw "openssl.exe not found. Install Git for Windows or OpenSSL first. Git for Windows includes it at C:\Program Files\Git\usr\bin\openssl.exe."
+  }
+  $keyDirectory = Split-Path -Parent $KeyPath
+  New-Item -ItemType Directory -Path $keyDirectory -Force | Out-Null
+  if (Test-Path $KeyPath) {
+    throw "Refusing to overwrite the existing key: $KeyPath. Move it aside first."
+  }
+  & $openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $KeyPath
+  if ($LASTEXITCODE -ne 0) { throw "openssl could not create the signing key." }
+  $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+  icacls $KeyPath /inheritance:r /grant:r "${identity}:(R,W)" | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Warning "Could not restrict the key file ACL. Check permissions manually."
+  }
+  Write-Host "Created private key: $KeyPath"
+  $public = Write-PublicKey
+  Write-Host ""
+  Write-Host "Back the private key up somewhere safe. Losing it requires Chrome Web"
+  Write-Host "Store support and can take up to a week to recover."
+  Write-Host ""
+  Get-Content $public
+  exit 0
+}
+
+if ($PublicKey) {
+  $public = Write-PublicKey
+  Write-Host ""
+  Get-Content $public
+  exit 0
+}
+
+$version = (Get-Content $ManifestPath -Raw | ConvertFrom-Json).version
+if (-not $version) { $version = "dev" }
+
+New-Stage
+$zip = Join-Path $Dist ("jotxt-extension-{0}.zip" -f $version)
+New-Zip $zip
+Write-Host "Clean package:  $zip"
+
+if ($ZipOnly) { exit 0 }
+
+if (-not (Test-Path $KeyPath)) {
+  throw "No signing key found at $KeyPath. Create one with -InitKey, or pass -KeyPath. Use the same key that matches the public key already registered in Chrome Web Store."
+}
+
+$chrome = Find-Chrome
+if (-not $chrome) {
+  throw "Chrome was not found. Install Google Chrome or pass -ChromePath 'C:\Program Files\Google\Chrome\Application\chrome.exe'."
+}
+
+$publicKey = Join-Path $Dist "jotxt-extension-public.pem"
+if (Find-OpenSSL) {
+  $publicKey = Write-PublicKey
+} elseif (-not (Test-Path $publicKey)) {
+  throw "openssl.exe was not found and dist\jotxt-extension-public.pem is missing. Install Git for Windows or OpenSSL, or copy the public key file."
+}
+$packProfile = Join-Path $Dist ".chrome-pack-profile"
+if (Test-Path $packProfile) { Remove-Item $packProfile -Recurse -Force }
+$packed = Join-Path $Dist "package.crx"
+if (Test-Path $packed) { Remove-Item $packed -Force }
+
+& $chrome "--pack-extension=$Stage" "--pack-extension-key=$KeyPath" "--user-data-dir=$packProfile" --no-first-run --no-default-browser-check
+if (-not (Test-Path $packed)) {
+  Start-Sleep -Milliseconds 700
+}
+if (-not (Test-Path $packed)) {
+  throw "Chrome did not produce a CRX. Close all Chrome windows and try again, or pass -ChromePath."
+}
+
+$output = Join-Path $Dist ("jotxt-extension-{0}.crx" -f $version)
+Move-Item $packed $output -Force
+Remove-Item $packProfile -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host "Signed package: $output"
+Write-Host "Public key:     $publicKey"
+Write-Host ""
+Write-Host "Next steps:"
+Write-Host "  1. Chrome Web Store -> Package -> Verified CRX Uploads -> Opt In."
+Write-Host "  2. Paste the contents of the public key file."
+Write-Host "  3. Upload $output with 'Upload New Package' from now on."
+Write-Host ""
+Write-Host "Keep the private key ($KeyPath) offline and backed up. Never commit it."

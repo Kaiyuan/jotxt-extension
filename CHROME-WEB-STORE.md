@@ -132,6 +132,21 @@ tools/sign-extension.sh              # clean ZIP + signed dist/jotxt-extension-<
 later, `--public-key` regenerates and prints it without needing Chrome. Chrome
 or Chromium is only required for the final CRX signing step.
 
+On Windows, use the PowerShell script or its `.cmd` launcher:
+
+```powershell
+.\tools\sign-extension.cmd -PublicKey
+.\tools\sign-extension.cmd -ZipOnly
+.\tools\sign-extension.cmd
+```
+
+If the private key was created on Linux or macOS, copy
+`keys/jotxt-extension.pem` to the Windows checkout first (or pass
+`-KeyPath "D:\secure\jotxt-extension.pem"`). Do **not** run `-InitKey` again,
+because a new key would no longer match the public key registered in the store.
+Creating a key on Windows requires OpenSSL; Git for Windows provides it and the
+script finds `C:\Program Files\Git\usr\bin\openssl.exe` automatically.
+
 Then:
 
 1. Open **Package → Verified CRX Uploads → Opt In**.

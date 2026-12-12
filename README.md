@@ -68,6 +68,56 @@ Keep the private key offline and backed up. Losing it requires Chrome Web Store
 support and can take up to a week to recover. Never commit or upload the private
 key; only the public key is shared with the store.
 
+### Windows
+
+Use the PowerShell version or the `.cmd` launcher from the repository root:
+
+```powershell
+.\tools\sign-extension.cmd -PublicKey   # print dist\jotxt-extension-public.pem
+.\tools\sign-extension.cmd -ZipOnly     # dist\jotxt-extension-0.0.2.zip
+.\tools\sign-extension.cmd              # ZIP + signed dist\jotxt-extension-0.0.2.crx
+```
+
+The launcher already runs PowerShell with `-ExecutionPolicy Bypass`. To call the
+script directly:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -ZipOnly
+```
+
+Chrome is detected from `PATH`, the registry, and the usual install folders. If
+it is not found, pass the executable explicitly:
+
+```powershell
+.\tools\sign-extension.cmd -ChromePath "C:\Program Files\Google\Chrome\Application\chrome.exe"
+```
+
+**If you already created the key on Linux or macOS, copy
+`keys/jotxt-extension.pem` into the Windows checkout (or pass
+`-KeyPath "D:\secure\jotxt-extension.pem"`). Do not run `-InitKey` again**, or the
+public key will no longer match the one registered in Chrome Web Store. Creating
+a new key on Windows needs OpenSSL; Git for Windows includes it, and the script
+detects `C:\Program Files\Git\usr\bin\openssl.exe` automatically.
+
+Manual equivalent if you prefer not to use the script:
+
+```powershell
+# 1. Make dist\package containing only manifest.json, the JS/HTML/CSS files,
+#    and icons/ (the script does this for you).
+# 2. Sign it with Chrome. Chrome writes dist\package.crx.
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+  --pack-extension="$PWD\dist\package" `
+  --pack-extension-key="$PWD\keys\jotxt-extension.pem" `
+  --user-data-dir="$env:TEMP\jotxt-pack"
+
+# 3. Show the matching public key (Git for Windows includes openssl).
+& "C:\Program Files\Git\usr\bin\openssl.exe" rsa `
+  -in "$PWD\keys\jotxt-extension.pem" -pubout
+```
+
+Close all Chrome windows if packing fails; Chrome refuses to pack while another
+instance is using the same profile.
+
 ## Configure
 
 Open the extension's **Settings** page (the gear in the popup, or *Details → Extension
