@@ -22,11 +22,11 @@ Updates are picked up by pressing **Reload** on the extension card after files c
 
 ## Beta status
 
-`manifest.json` marks this build as beta in two supported ways: the extension name
-ends with `(Beta)`, and `version_name` is `0.0.2 beta` so Chrome shows the beta
-label alongside the numeric version. The popup and options pages also show a
-small **BETA** badge. To promote a stable store release, remove the suffix,
-remove `version_name`, and bump `version` in `manifest.json`.
+`manifest.json` marks this build as beta with `version_name` (`0.0.2 beta`),
+which Chrome shows alongside the numeric version. The popup and options pages
+also show a small **BETA** badge, while the extension and store listing name stay
+stable as “JOTXT Web Clipper”. To promote a stable store release, remove
+`version_name` and bump `version` in `manifest.json`.
 
 ## Privacy and store submission
 
