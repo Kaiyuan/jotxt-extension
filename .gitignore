@@ -12,6 +12,10 @@
 !.env.example
 *.pem
 *.key
+*.p12
+*.jks
+*.keystore
+/keys/
 
 # Editor / IDE state
 .vscode/

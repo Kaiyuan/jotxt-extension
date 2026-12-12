@@ -113,6 +113,30 @@ JOTXT Web Clipper 將使用者正在閱讀的網頁或選取文字，轉換為�
 
 沒有分析、廣告、追蹤、遙測或資料販售，開發者不會人工審閱使用者資料。不收集健康、財務、位置、瀏覽紀錄、使用者活動或個人通訊資料。移除擴充功能或清除其儲存空間會刪除本機設定；JOTXT 伺服器上的筆記由使用者自行控制與刪除。
 
+## Optional: Verified CRX Uploads
+
+The dashboard notice “為進一步提升安全性，你可能要使用自己的金鑰，更新已簽署的項目”
+points to [Verified CRX Uploads](https://developer.chrome.com/docs/webstore/update#protect-package-updates).
+It is **optional** and is not required to publish the item. Enable it only if you
+want every future update to be signed with a key you control, so a compromised
+Google account cannot push an update by itself.
+
+```bash
+tools/sign-extension.sh --init-key   # once; creates the gitignored keys/jotxt-extension.pem
+tools/sign-extension.sh              # clean ZIP + signed dist/jotxt-extension-<version>.crx
+```
+
+Then:
+
+1. Open **Package → Verified CRX Uploads → Opt In**.
+2. Paste the contents of `dist/jotxt-extension-public.pem` as the public key.
+3. From then on, upload `dist/jotxt-extension-<version>.crx` with **Upload New
+   Package** instead of a ZIP.
+
+Keep the private key offline and backed up. Losing it requires Chrome Web Store
+support and can take up to a week to recover. Never commit the private key;
+`.gitignore` already excludes `*.pem`, `*.key`, `/dist/`, and `/keys/`.
+
 ## Checklist
 
 1. Open **Developer Dashboard → your item → Privacy practices**.
@@ -123,3 +147,5 @@ JOTXT Web Clipper 將使用者正在閱讀的網頁或選取文字，轉換為�
 6. Set **Remote code** to **No**.
 7. Enter the privacy policy URL above.
 8. Click **Save draft**, then submit the item for review.
+9. If you opted into Verified CRX Uploads, upload the signed `.crx` instead of
+   the `.zip` for every update.

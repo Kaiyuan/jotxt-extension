@@ -36,6 +36,32 @@ reads, where clips go, and what stays on the device. Copy-paste text for every
 Chrome Web Store “Privacy practices” field (permissions, single purpose, and data
 usage) is in [`CHROME-WEB-STORE.md`](CHROME-WEB-STORE.md).
 
+## Packaging and optional signed updates
+
+`tools/sign-extension.sh` builds a clean package containing only the runtime
+files (no `.git`, `tools`, or docs):
+
+```bash
+tools/sign-extension.sh --zip-only
+# dist/jotxt-extension-0.0.2.zip
+```
+
+The Chrome Web Store dashboard may suggest protecting package updates with your
+own key ("Verified CRX Uploads"). **This is optional** — you can publish the ZIP
+without it. If you opt in, every later update must be a CRX signed with your
+key:
+
+```bash
+tools/sign-extension.sh --init-key   # once; writes the gitignored keys/jotxt-extension.pem
+tools/sign-extension.sh              # clean ZIP + signed CRX
+# paste dist/jotxt-extension-public.pem into Package → Verified CRX Uploads
+```
+
+Keep the private key offline and backed up. Losing it requires Chrome Web Store
+support and can take up to a week to recover. Never commit or upload the private
+key; only the public key is shared with the store. Set `CHROME_BIN` if Chrome is
+not on your `PATH`.
+
 ## Configure
 
 Open the extension's **Settings** page (the gear in the popup, or *Details → Extension
@@ -129,6 +155,7 @@ jotxt-extension/
 ├── common.js          settings, URL normalization, block extraction, media import
 ├── i18n.js            five-language dictionary and language detection
 ├── icons/             SVG source plus 16/48/128 PNGs
+├── tools/             clean package and optional CRX signing helper
 └── README.md
 ```
 
