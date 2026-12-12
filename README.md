@@ -40,15 +40,19 @@ treat the browser profile as sensitive and revoke keys you no longer use.
   article text (capped at 20,000 characters).
 - Switch between **Selection** and **Full page** with the segmented control. The
   selection mode is disabled when the page has no selection.
-- **Keep page styling** is on by default. The extension captures a sanitized HTML
-  snapshot with the page's fonts, colors, margins, lists, tables, code, and images,
-  and JOTXT renders it as a web-clip block. Editing the text turns styling off so
-  the note never mixes edited text with the original snapshot.
+- **Convert to note blocks** is on by default. The extension maps the article's
+  tags into JOTXT blocks: headings, paragraphs, bulleted and numbered lists,
+  quotes, code, dividers, tables (as text rows), images, and video. It also
+  downloads the images, video files, and video posters it can reach and uploads
+  them to your JOTXT data folder, so clips keep working when the source page
+  changes. Remote files that cannot be fetched (hotlink protection, a size over
+  24 MB) stay as links. Editing the text turns conversion off and saves plain
+  text instead, so edited text never mixes with stale blocks.
 - Edit the title, text, or comma-separated tags (default: `web-clip`), then press
   **Save to JOTXT** (or `Ctrl`/`Cmd` + `Enter`).
 - Right-click a page or a text selection for **Save page to JOTXT** /
-  **Save selection to JOTXT**. The background worker posts the styled clip and
-  shows a desktop notification for success or failure.
+  **Save selection to JOTXT**. The background worker uses the same block
+  conversion and shows a desktop notification for success or failure.
 
 Saving calls `POST /api/extension/v1/capture` with:
 
@@ -58,7 +62,12 @@ Saving calls `POST /api/extension/v1/capture` with:
   "title": "Article title",
   "selection": "selected text, or an empty string",
   "text": "the content that was captured",
-  "html": "sanitized styled HTML snapshot",
+  "blocks": [
+    {"type": "heading1", "text": "Section", "props": {}},
+    {"type": "bullet", "text": "First point", "props": {}},
+    {"type": "image", "text": "Caption", "props": {"src": "/media/usr_…/photo.png", "alt": "…", "width": 1200, "height": 800}},
+    {"type": "video", "text": "", "props": {"src": "/media/usr_…/clip.mp4", "poster": "/media/usr_…/poster.jpg"}}
+  ],
   "mode": "page",
   "background": "#ffffff",
   "color": "#171717",
@@ -67,11 +76,12 @@ Saving calls `POST /api/extension/v1/capture` with:
 }
 ```
 
-The server re-sanitizes `html` before storage. It keeps semantic tags and a
-conservative set of inline styles, and removes scripts, event handlers, forms,
-iframes, SVG, unsafe URLs, positioning, and CSS that could load remote code.
-Clipped pages may include remote images; their hosts can see that the note was
-opened, so treat clips like any other web content.
+Media is first sent to `POST /api/extension/v1/media` as multipart form data.
+The server sniffs the content type, accepts common image and video formats up to
+32 MB, stores the file under the signed-in user's folder in `data/files`, and
+returns a `/media/…` URL. The capture endpoint validates block types and media
+URLs again before saving. Clips that predate block conversion, or API clients
+that still send `html`, continue to be stored as a sanitized web-clip block.
 
 ## Permissions
 
@@ -82,7 +92,7 @@ opened, so treat clips like any other web content.
 | `scripting` | Inject the readable-text and styled-HTML extractor into the active tab. |
 | `contextMenus` | Add the two right-click capture actions. |
 | `notifications` | Report background capture success or failure. |
-| `host_permissions` (`http://*/*`, `https://*/*`) | Talk to a self-hosted JOTXT server at any URL you configure, and read pages you choose to clip. |
+| `host_permissions` (`http://*/*`, `https://*/*`) | Talk to a self-hosted JOTXT server at any URL you configure, read pages you choose to clip, and download the images and video those pages reference. |
 
 The extension has no analytics, no remote code, no CDN assets, and no cookies. It
 only sends a capture when you explicitly save, and only to the Service URL you set.
@@ -96,7 +106,7 @@ jotxt-extension/
 ├── popup.html/css/js  toolbar popup and page extraction
 ├── options.html/css/js settings, API key, test connection
 ├── background.js      context menus + notifications service worker
-├── common.js          settings, URL normalization, readable-text extractor
+├── common.js          settings, URL normalization, block extraction, media import
 ├── i18n.js            five-language dictionary and language detection
 ├── icons/             SVG source plus 16/48/128 PNGs
 └── README.md

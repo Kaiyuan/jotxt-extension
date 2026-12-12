@@ -100,8 +100,8 @@ async function clipFromMenu(info, tab, wantSelection) {
 
     var selected = data.selection || info.selectionText || "";
     var text = wantSelection ? selected : data.article;
-    var markup = wantSelection ? data.selectionHtml : data.articleHtml;
-    if ((!text || !text.trim()) && !markup) {
+    var blocks = (wantSelection ? data.selectionBlocks : data.articleBlocks) || [];
+    if ((!text || !text.trim()) && !blocks.length) {
       showNotification(
         language,
         "notifyNoContentTitle",
@@ -112,6 +112,7 @@ async function clipFromMenu(info, tab, wantSelection) {
       return;
     }
 
+    blocks = await C.importBlockMedia(settings, blocks);
     var title = String(data.title || tab.title || "").trim() || "JOTXT";
     var response = await fetch(C.endpoint(serviceUrl, "/api/extension/v1/capture"), {
       method: "POST",
@@ -122,7 +123,7 @@ async function clipFromMenu(info, tab, wantSelection) {
         title: title,
         selection: wantSelection ? selected : "",
         text: text,
-        html: markup || "",
+        blocks: blocks,
         mode: wantSelection ? "selection" : "page",
         background: data.background || "",
         color: data.color || "",

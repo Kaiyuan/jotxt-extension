@@ -8,8 +8,9 @@ var state = {
   tab: null,
   extraction: null,
   mode: "page",
-  styleEnabled: true,
-  styleManualOff: false,
+  structured: true,
+  structureManualOff: false,
+  edited: false,
   busy: false,
   connection: null,
   status: null,
@@ -42,8 +43,8 @@ async function init() {
     modeSelection: document.getElementById("modeSelection"),
     modePage: document.getElementById("modePage"),
     modeHint: document.getElementById("modeHint"),
-    styleToggle: document.getElementById("styleToggle"),
-    styleToggleHint: document.getElementById("styleToggleHint"),
+    structureToggle: document.getElementById("structureToggle"),
+    structureToggleHint: document.getElementById("structureToggleHint"),
     tagsInput: document.getElementById("tagsInput"),
     folderSelect: document.getElementById("folderSelect"),
     status: document.getElementById("status"),
@@ -97,17 +98,18 @@ function wireEvents() {
     switchMode("page");
   });
   els.contentInput.addEventListener("input", updateContent);
-  els.styleToggle.addEventListener("change", function (event) {
+  els.structureToggle.addEventListener("change", function (event) {
     var checked = event.target.checked;
-    if (checked && state.extraction && els.contentInput.value !== sourceText()) {
+    if (checked && state.extraction && (state.edited || els.contentInput.value !== sourceText())) {
       event.target.checked = false;
-      state.styleEnabled = false;
-      state.styleManualOff = false;
-      setStatusKey("styleOffOnEdit", null, "info");
+      state.structured = false;
+      state.structureManualOff = false;
+      setStatusKey("plainTextOnEdit", null, "info");
       return;
     }
-    state.styleEnabled = checked;
-    state.styleManualOff = !checked;
+    state.structured = checked;
+    state.structureManualOff = !checked;
+    if (!checked) state.edited = false;
   });
   els.folderSelect.addEventListener("change", function (event) {
     C.patchSettings({ defaultFolderId: event.target.value }).catch(function () {});
@@ -190,19 +192,21 @@ async function loadActiveTab() {
     state.extraction = data;
     if (!els.titleInput.value) els.titleInput.value = data.title || "";
     state.mode = data.selection ? "selection" : "page";
-    state.styleEnabled = true;
-    state.styleManualOff = false;
+    state.structured = true;
+    state.structureManualOff = false;
+    state.edited = false;
     els.contentInput.value = sourceText();
     renderModes();
-    updateStyleToggle();
+    updateStructureToggle();
     updateCharCount();
     clearStatus();
   } catch (error) {
     state.extraction = null;
     state.mode = "page";
-    state.styleEnabled = false;
+    state.structured = false;
+    state.edited = false;
     renderModes();
-    updateStyleToggle();
+    updateStructureToggle();
     setStatusKey("errorCapturing", null, "error");
   }
 }
@@ -213,40 +217,41 @@ function sourceText() {
   return state.extraction.article || "";
 }
 
-function sourceHtml() {
-  if (!state.styleEnabled || !state.extraction) return "";
-  if (state.mode === "selection") return state.extraction.selectionHtml || "";
-  return state.extraction.articleHtml || "";
+function sourceBlocks() {
+  if (!state.extraction) return [];
+  if (state.mode === "selection") return state.extraction.selectionBlocks || [];
+  return state.extraction.articleBlocks || [];
 }
 
 function updateContent() {
   updateCharCount();
-  if (state.styleEnabled && state.extraction && els.contentInput.value !== sourceText()) {
-    state.styleEnabled = false;
-    updateStyleToggle();
+  if (state.structured && state.extraction && els.contentInput.value !== sourceText()) {
+    state.structured = false;
+    state.edited = true;
+    updateStructureToggle();
+    setStatusKey("plainTextOnEdit", null, "info");
   }
 }
 
-function updateStyleToggle() {
-  if (!els.styleToggle) return;
-  var html =
-    state.mode === "selection"
-      ? state.extraction && state.extraction.selectionHtml
-      : state.extraction && state.extraction.articleHtml;
-  var available = Boolean(html);
-  els.styleToggle.disabled = !available;
-  els.styleToggle.checked = available && state.styleEnabled;
-  if (els.styleToggleHint) els.styleToggleHint.hidden = !available;
+function updateStructureToggle() {
+  if (!els.structureToggle) return;
+  var available = sourceBlocks().length > 0;
+  els.structureToggle.disabled = !available;
+  els.structureToggle.checked = available && state.structured;
+  if (els.structureToggleHint) els.structureToggleHint.hidden = !available;
 }
 
 function switchMode(mode) {
   if (mode === "selection" && !(state.extraction && state.extraction.selection)) return;
   state.mode = mode;
-  if (!state.styleManualOff) state.styleEnabled = true;
-  if (state.styleEnabled) clearStatus();
+  if (!state.structureManualOff) {
+    state.structured = true;
+    state.edited = false;
+  }
+  if (state.structured) clearStatus();
   els.contentInput.value = sourceText();
   renderModes();
-  updateStyleToggle();
+  updateStructureToggle();
   updateCharCount();
 }
 
@@ -378,7 +383,8 @@ async function saveClip() {
     els.titleInput.focus();
     return;
   }
-  if (!text && !sourceHtml()) {
+  var blocks = state.structured && !state.edited ? sourceBlocks() : [];
+  if (!text && !blocks.length) {
     setStatusKey("errorEmpty", null, "error");
     els.contentInput.focus();
     return;
@@ -388,6 +394,7 @@ async function saveClip() {
   setStatusKey("saving", null, "info");
 
   try {
+    blocks = await C.importBlockMedia(settings, blocks);
     var response = await fetch(C.endpoint(serviceUrl, "/api/extension/v1/capture"), {
       method: "POST",
       headers: C.authHeaders(settings.apiKey),
@@ -397,7 +404,7 @@ async function saveClip() {
         title: title,
         selection: selection,
         text: text,
-        html: sourceHtml(),
+        blocks: blocks,
         mode: state.mode,
         background: (state.extraction && state.extraction.background) || "",
         color: (state.extraction && state.extraction.color) || "",

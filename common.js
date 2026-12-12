@@ -8,6 +8,8 @@
   var STORAGE_KEY = "jotxtSettings";
   var DEFAULT_SERVICE_URL = "http://localhost:58680";
   var MAX_CONTENT = 20000;
+  var MAX_MEDIA_BYTES = 24 * 1024 * 1024;
+  var MAX_MEDIA_ITEMS = 30;
 
   function defaultSettings() {
     return {
@@ -122,6 +124,103 @@
       .catch(function () {
         return null;
       });
+  }
+
+  function isLocalMedia(url) {
+    return /^\/(media|assets)\//.test(String(url || ""));
+  }
+
+  function mediaFilename(url) {
+    try {
+      var path = new URL(url).pathname;
+      var last = path.split("/").pop() || "";
+      last = decodeURIComponent(last).replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 100);
+      if (last && last !== ".." && last.indexOf(".") > 0) return last;
+    } catch (error) {
+      /* data URLs and malformed paths fall through */
+    }
+    return "clip-media";
+  }
+
+  async function uploadExtensionMedia(serviceUrl, apiKey, url) {
+    var response = await fetch(url, { credentials: "omit", cache: "force-cache" });
+    if (!response.ok) throw new Error("media fetch " + response.status);
+    var length = parseInt(response.headers.get("Content-Length") || "", 10);
+    if (length > MAX_MEDIA_BYTES) throw new Error("media too large");
+    var blob = await response.blob();
+    if (!blob || !blob.size) throw new Error("empty media");
+    if (blob.size > MAX_MEDIA_BYTES) throw new Error("media too large");
+
+    var form = new FormData();
+    form.append("file", blob, mediaFilename(url));
+    var res = await fetch(endpoint(serviceUrl, "/api/extension/v1/media"), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer " + String(apiKey || "").trim()
+      },
+      body: form,
+      credentials: "omit"
+    });
+    if (!res.ok) throw new Error("media upload " + res.status);
+    var payload = await readJson(res);
+    if (!payload || typeof payload.url !== "string" || !payload.url) {
+      throw new Error("media upload failed");
+    }
+    return payload.url;
+  }
+
+  /*
+   * Downloads images and video referenced by clipped blocks and stores them in
+   * the JOTXT data folder. Remote URLs that cannot be fetched (hotlink
+   * protection, size limits) are kept as links rather than losing the media.
+   */
+  async function importBlockMedia(settings, blocks) {
+    if (!Array.isArray(blocks) || !blocks.length) return blocks;
+    var serviceUrl = normalizeServiceUrl(settings && settings.serviceUrl);
+    var apiKey = settings && settings.apiKey ? settings.apiKey : "";
+    if (!serviceUrl || !apiKey) return blocks;
+
+    var urls = [];
+    blocks.forEach(function (block) {
+      if (!block || !block.props) return;
+      if (block.type === "image" && block.props.src) urls.push(block.props.src);
+      if (block.type === "video") {
+        if (block.props.src) urls.push(block.props.src);
+        if (block.props.poster) urls.push(block.props.poster);
+      }
+    });
+
+    var unique = [];
+    urls.forEach(function (url) {
+      var value = String(url || "").trim();
+      if (!value || isLocalMedia(value) || unique.indexOf(value) !== -1) return;
+      if (!/^(https?:|data:image\/)/i.test(value)) return;
+      unique.push(value);
+    });
+    unique = unique.slice(0, MAX_MEDIA_ITEMS);
+
+    var replacements = {};
+    for (var i = 0; i < unique.length; i += 1) {
+      try {
+        replacements[unique[i]] = await uploadExtensionMedia(serviceUrl, apiKey, unique[i]);
+      } catch (error) {
+        /* keep the remote URL as a fallback */
+      }
+    }
+
+    return blocks.map(function (block) {
+      if (!block || !block.props) return block;
+      var clone = Object.assign({}, block, { props: Object.assign({}, block.props) });
+      if (clone.type === "image" && replacements[clone.props.src]) {
+        clone.props.src = replacements[clone.props.src];
+      }
+      if (clone.type === "video") {
+        if (replacements[clone.props.src]) clone.props.src = replacements[clone.props.src];
+        if (replacements[clone.props.poster]) clone.props.poster = replacements[clone.props.poster];
+      }
+      return clone;
+    });
   }
 
   /*
@@ -483,6 +582,298 @@
       return state.html;
     }
 
+    var clipBlockLimit = 400;
+    var clipTextLimit = 8000;
+    var blockUsingBody = false;
+
+    function isHidden(el) {
+      try {
+        var cs = window.getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return true;
+        if (parseFloat(cs.opacity || "1") === 0) return true;
+      } catch (error) {
+        /* detached nodes have no computed style */
+      }
+      if (el.hasAttribute("hidden")) return true;
+      if ((el.getAttribute("aria-hidden") || "").toLowerCase() === "true") return true;
+      return false;
+    }
+
+    function pushBlock(out, block) {
+      if (out.length >= clipBlockLimit) return;
+      if (!block.props) block.props = {};
+      if (block.text != null) {
+        var text = String(block.text);
+        text = block.type === "code"
+          ? text.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "")
+          : cleanText(text);
+        block.text = text.slice(0, clipTextLimit);
+      }
+      if (block.type !== "image" && block.type !== "video" && block.type !== "divider" && !block.text) {
+        return;
+      }
+      out.push(block);
+    }
+
+    function inlineTextOf(node) {
+      if (!node) return "";
+      if (node.nodeType === 3) return node.nodeValue || "";
+      if (node.nodeType !== 1) return "";
+      var tag = node.tagName;
+      if (tag === "BR") return "\n";
+      if (tag === "IMG" || tag === "VIDEO" || tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") {
+        return "";
+      }
+      if (isNoise(node, blockUsingBody) || isHidden(node)) return "";
+      var text = "";
+      for (var i = 0; i < node.childNodes.length; i += 1) {
+        text += inlineTextOf(node.childNodes[i]);
+      }
+      return text;
+    }
+
+    function dimensionOf(el) {
+      var attrWidth = parseInt(el.getAttribute("width") || "", 10) || 0;
+      var attrHeight = parseInt(el.getAttribute("height") || "", 10) || 0;
+      var width = attrWidth > 0 ? attrWidth : (el.naturalWidth || 0);
+      var height = attrHeight > 0 ? attrHeight : (el.naturalHeight || 0);
+      return {
+        width: width > 0 && width <= 4000 ? width : 0,
+        height: height > 0 && height <= 4000 ? height : 0
+      };
+    }
+
+    function addImage(out, img, caption) {
+      var raw = img.currentSrc || img.getAttribute("src") ||
+        img.getAttribute("data-src") || img.getAttribute("data-original") || "";
+      var src = absoluteUrl(raw);
+      if (!src) return;
+      if (/^data:image\//i.test(src) && src.length > 400000) return;
+      var size = dimensionOf(img);
+      if (size.width > 0 && size.height > 0 && size.width <= 2 && size.height <= 2) return;
+      pushBlock(out, {
+        type: "image",
+        text: caption || "",
+        props: {
+          src: src,
+          alt: (img.getAttribute("alt") || "").slice(0, 300),
+          width: size.width,
+          height: size.height
+        }
+      });
+    }
+
+    function addVideo(out, video, caption) {
+      var raw = video.currentSrc || video.getAttribute("src") || "";
+      if (!raw) {
+        var source = video.querySelector("source[src]");
+        if (source) raw = source.getAttribute("src");
+      }
+      var src = absoluteUrl(raw);
+      if (!src) return;
+      var poster = absoluteUrl(video.getAttribute("poster") || "");
+      var size = dimensionOf(video);
+      pushBlock(out, {
+        type: "video",
+        text: caption || "",
+        props: { src: src, poster: poster, width: size.width, height: size.height }
+      });
+    }
+
+    function addHeading(out, el) {
+      var tag = el.tagName;
+      var type = tag === "H1" ? "heading1" : tag === "H2" ? "heading2" : "heading3";
+      var text = cleanText(inlineTextOf(el));
+      if (text) pushBlock(out, { type: type, text: text });
+    }
+
+    function addParagraph(out, el) {
+      var media = el.querySelectorAll("img, video");
+      if (media.length) {
+        for (var i = 0; i < media.length; i += 1) {
+          if (media[i].tagName === "IMG") addImage(out, media[i], "");
+          else addVideo(out, media[i], "");
+        }
+        var text = cleanText(inlineTextOf(el));
+        if (text) pushBlock(out, { type: "text", text: text });
+        return;
+      }
+      var plain = cleanText(inlineTextOf(el));
+      if (plain) pushBlock(out, { type: "text", text: plain });
+    }
+
+    function addCode(out, el) {
+      var codeEl = el.querySelector("code") || el;
+      var text = String(codeEl.textContent || "");
+      if (!text.trim()) return;
+      var language = "";
+      var cls = String(codeEl.className || "") + " " + String(el.className || "");
+      var match = /(?:language|lang)-([a-z0-9+#._-]+)/i.exec(cls);
+      if (match) language = match[1].toLowerCase();
+      pushBlock(out, {
+        type: "code",
+        text: text,
+        props: language ? { language: language } : {}
+      });
+    }
+
+    function addList(out, list, ordered) {
+      var items = list.children;
+      for (var i = 0; i < items.length; i += 1) {
+        var item = items[i];
+        if (item.tagName !== "LI" || isHidden(item)) continue;
+        var buffer = "";
+        var nested = [];
+        for (var j = 0; j < item.childNodes.length; j += 1) {
+          var child = item.childNodes[j];
+          if (child.nodeType === 1 && (child.tagName === "UL" || child.tagName === "OL")) {
+            nested.push(child);
+            continue;
+          }
+          buffer += inlineTextOf(child);
+        }
+        var text = cleanText(buffer);
+        if (text) pushBlock(out, { type: ordered ? "numbered" : "bullet", text: text });
+        for (var k = 0; k < nested.length; k += 1) {
+          addList(out, nested[k], nested[k].tagName === "OL");
+        }
+      }
+    }
+
+    function addTable(out, table) {
+      var rows = table.rows || [];
+      for (var i = 0; i < rows.length && i < 80; i += 1) {
+        var cells = rows[i].cells || [];
+        var parts = [];
+        for (var j = 0; j < cells.length; j += 1) {
+          var value = cleanText(inlineTextOf(cells[j]));
+          if (value) parts.push(value);
+        }
+        var line = parts.join(" | ");
+        if (line) pushBlock(out, { type: "text", text: line });
+      }
+    }
+
+    function walkFigure(out, figure) {
+      var captionEl = figure.querySelector("figcaption");
+      var caption = captionEl ? cleanText(captionEl.textContent) : "";
+      var img = figure.querySelector("img");
+      if (img) {
+        addImage(out, img, caption);
+        return;
+      }
+      var video = figure.querySelector("video");
+      if (video) {
+        addVideo(out, video, caption);
+        return;
+      }
+      walkBlocks(out, figure);
+    }
+
+    var containerTags = {
+      DIV: 1, SECTION: 1, ARTICLE: 1, MAIN: 1, HEADER: 1, FOOTER: 1, ASIDE: 1,
+      FORM: 1, FIELDSET: 1, DETAILS: 1, SUMMARY: 1, DL: 1, ADDRESS: 1
+    };
+
+    function walkBlocks(out, container) {
+      var buffer = "";
+      function flushText() {
+        var text = cleanText(buffer);
+        buffer = "";
+        if (text) pushBlock(out, { type: "text", text: text });
+      }
+      var children = container.childNodes;
+      for (var i = 0; i < children.length; i += 1) {
+        if (out.length >= clipBlockLimit) return;
+        var child = children[i];
+        if (child.nodeType === 3) {
+          buffer += child.nodeValue;
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        var tag = child.tagName;
+        if (isNoise(child, blockUsingBody) || isHidden(child)) continue;
+        if (tag === "BR") {
+          buffer += "\n";
+          continue;
+        }
+        if (tag === "IMG") {
+          flushText();
+          addImage(out, child, "");
+          continue;
+        }
+        if (tag === "VIDEO") {
+          flushText();
+          addVideo(out, child, "");
+          continue;
+        }
+        if (tag === "HR") {
+          flushText();
+          pushBlock(out, { type: "divider" });
+          continue;
+        }
+        if (tag === "FIGURE") {
+          flushText();
+          walkFigure(out, child);
+          continue;
+        }
+        if (tag === "TABLE") {
+          flushText();
+          addTable(out, child);
+          continue;
+        }
+        if (tag === "PRE") {
+          flushText();
+          addCode(out, child);
+          continue;
+        }
+        if (tag === "UL" || tag === "OL") {
+          flushText();
+          addList(out, child, tag === "OL");
+          continue;
+        }
+        if (tag === "BLOCKQUOTE") {
+          flushText();
+          var quote = cleanText(inlineTextOf(child));
+          if (quote) pushBlock(out, { type: "quote", text: quote });
+          continue;
+        }
+        if (/^H[1-6]$/.test(tag)) {
+          flushText();
+          addHeading(out, child);
+          continue;
+        }
+        if (tag === "P" || tag === "DT" || tag === "DD") {
+          flushText();
+          addParagraph(out, child);
+          continue;
+        }
+        if (tag === "A") {
+          var media = child.querySelector("img, video");
+          if (media) {
+            flushText();
+            if (media.tagName === "IMG") addImage(out, media, "");
+            else addVideo(out, media, "");
+            continue;
+          }
+        }
+        if (containerTags[tag]) {
+          flushText();
+          walkBlocks(out, child);
+          continue;
+        }
+        buffer += inlineTextOf(child);
+      }
+      flushText();
+    }
+
+    function buildBlocks(root, usingBodyFlag) {
+      blockUsingBody = Boolean(usingBodyFlag);
+      var out = [];
+      if (root) walkBlocks(out, root);
+      return out;
+    }
+
     function selectionMarkup() {
       var sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return "";
@@ -530,6 +921,18 @@
       selectionHtml = "";
     }
 
+    var selectionBlocks = [];
+    try {
+      var blockSel = window.getSelection();
+      if (blockSel && blockSel.rangeCount > 0 && !blockSel.isCollapsed) {
+        var holder = document.createElement("div");
+        holder.appendChild(blockSel.getRangeAt(0).cloneContents());
+        selectionBlocks = buildBlocks(holder, false);
+      }
+    } catch (error) {
+      selectionBlocks = [];
+    }
+
     var picked = pickRoot();
     var root = picked.root;
     var usingBody = picked.usingBody;
@@ -553,11 +956,13 @@
     }
 
     var articleHtml = "";
+    var articleBlocks = [];
     var background = "";
     var color = "";
     try {
       if (root) {
         articleHtml = serialize(root, usingBody);
+        articleBlocks = buildBlocks(root, usingBody);
         var rootStyle = window.getComputedStyle(root);
         background = rootStyle.backgroundColor;
         color = rootStyle.color;
@@ -577,7 +982,9 @@
       selection: selection.slice(0, limit),
       article: article.slice(0, limit),
       selectionHtml: selectionHtml,
+      selectionBlocks: selectionBlocks,
       articleHtml: articleHtml,
+      articleBlocks: articleBlocks,
       selectionLength: selection.length,
       articleLength: article.length,
       title: cleanText(document.title || ""),
@@ -591,6 +998,8 @@
     STORAGE_KEY: STORAGE_KEY,
     DEFAULT_SERVICE_URL: DEFAULT_SERVICE_URL,
     MAX_CONTENT: MAX_CONTENT,
+    MAX_MEDIA_BYTES: MAX_MEDIA_BYTES,
+    MAX_MEDIA_ITEMS: MAX_MEDIA_ITEMS,
     defaultSettings: defaultSettings,
     normalizeServiceUrl: normalizeServiceUrl,
     isValidServiceUrl: isValidServiceUrl,
@@ -601,6 +1010,7 @@
     authHeaders: authHeaders,
     endpoint: endpoint,
     readJson: readJson,
+    importBlockMedia: importBlockMedia,
     extractFromPage: extractFromPage
   };
 })(typeof self !== "undefined" ? self : this);
