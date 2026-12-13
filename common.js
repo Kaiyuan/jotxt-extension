@@ -353,7 +353,63 @@
       }
       if (best && bestLength >= 200) return { root: best, usingBody: false };
       var main = document.querySelector("main") || document.querySelector("[role='main']");
-      if (main) return { root: main, usingBody: false };
+      if (main && (main.innerText || "").trim().length >= 200) {
+        return { root: main, usingBody: false };
+      }
+
+      // Sites without <article> or <main> still need a main-content root. Score
+      // paragraph-bearing containers by text volume, depth, and link density so
+      // a site wrapper with navigation and comments does not win over the
+      // reading column.
+      var scores = new Map();
+      var blocks = document.querySelectorAll("p,pre,blockquote,li,h1,h2,h3,h4,h5,h6");
+      var skipWithin =
+        "nav,aside,footer,header,form,.comments,.comment,.sidebar,.menu,.share," +
+        ".social,.newsletter,.ad,.ads,.advert,.advertisement";
+      for (var b = 0; b < blocks.length; b += 1) {
+        var block = blocks[b];
+        if (isHidden(block)) continue;
+        try {
+          if (block.closest(skipWithin)) continue;
+        } catch (error) {
+          /* closest is unavailable on detached nodes */
+        }
+        var blockText = (block.innerText || "").trim();
+        if (blockText.length < 20) continue;
+        var weight = /^H[1-6]$/.test(block.tagName) ? blockText.length * 0.25 : blockText.length;
+        var parent = block.parentElement;
+        for (var depth = 0; parent && parent !== document.body && depth < 8; depth += 1) {
+          if (/^(DIV|SECTION|ARTICLE|MAIN)$/.test(parent.tagName) && !isNoise(parent, false)) {
+            var previous = scores.get(parent) || 0;
+            scores.set(parent, previous + weight / (1 + depth * 0.12));
+          }
+          parent = parent.parentElement;
+        }
+      }
+
+      var bestRoot = null;
+      var bestScore = 0;
+      var bestDepth = 0;
+      scores.forEach(function (score, el) {
+        var allText = (el.innerText || "").trim();
+        if (allText.length < 200) return;
+        var linkText = 0;
+        var links = el.querySelectorAll("a");
+        for (var l = 0; l < links.length; l += 1) {
+          linkText += (links[l].innerText || "").length;
+        }
+        var density = Math.min(0.85, linkText / Math.max(1, allText.length));
+        var adjusted = score * (1 - density);
+        if (adjusted < 200) return;
+        var elDepth = 0;
+        for (var node = el; node && node !== document.body; node = node.parentElement) elDepth += 1;
+        if (adjusted > bestScore * 1.08 || (adjusted > bestScore * 0.88 && elDepth > bestDepth)) {
+          bestRoot = el;
+          bestScore = adjusted;
+          bestDepth = elDepth;
+        }
+      });
+      if (bestRoot) return { root: bestRoot, usingBody: false };
       return { root: document.body, usingBody: true };
     }
 

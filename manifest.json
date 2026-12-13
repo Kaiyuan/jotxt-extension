@@ -3,7 +3,7 @@
   "name": "JOTXT Web Clipper",
   "version": "0.0.2",
   "version_name": "0.0.2 beta",
-  "description": "Clip the current page or your selection into a self-hosted JOTXT workspace.",
+  "description": "Clip a page's main content or your selection into a self-hosted JOTXT workspace.",
   "permissions": [
     "storage",
     "activeTab",

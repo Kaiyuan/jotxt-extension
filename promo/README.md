@@ -17,7 +17,7 @@ They are sized for the current Chrome Web Store asset requirements.
 
 - Screenshots use the real extension popup rendered with demo data
   (`notes.example.com`, `@alex`) and a fictional demo article. They show the
-  light popup, dark popup, page mode, selection mode, and the structured note
+  light popup, dark popup, main-content mode, selection mode, and the structured note
   that arrives in JOTXT.
 - The visual language follows the warm JOTXT palette: paper, charcoal, and
   sand, with the actual extension icon.

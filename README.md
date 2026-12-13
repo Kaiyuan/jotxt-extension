@@ -145,9 +145,9 @@ treat the browser profile as sensitive and revoke keys you no longer use.
 ## Use
 
 - Click the toolbar icon to open the popup. The title is prefilled from the tab, and
-  the editor is prefilled with your selection or, if nothing is selected, readable
-  article text (capped at 20,000 characters).
-- Switch between **Selection** and **Full page** with the segmented control. The
+  the editor is prefilled with the page's main content (capped at 20,000
+  characters). A text selection can be chosen explicitly with the segmented control.
+- Switch between **Selection** and **Main content** with the segmented control. The
   selection mode is disabled when the page has no selection.
 - **Convert to note blocks** is on by default. The extension maps the article's
   tags into JOTXT blocks: headings, paragraphs, bulleted and numbered lists,
@@ -159,7 +159,7 @@ treat the browser profile as sensitive and revoke keys you no longer use.
   text instead, so edited text never mixes with stale blocks.
 - Edit the title, text, or comma-separated tags (default: `web-clip`), then press
   **Save to JOTXT** (or `Ctrl`/`Cmd` + `Enter`).
-- Right-click a page or a text selection for **Save page to JOTXT** /
+- Right-click a page or a text selection for **Save main content to JOTXT** /
   **Save selection to JOTXT**. The background worker uses the same block
   conversion and shows a desktop notification for success or failure.
 

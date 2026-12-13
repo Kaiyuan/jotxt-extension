@@ -6,8 +6,8 @@ Open the item in the Developer Dashboard, go to **Privacy practices**
 **Save draft** (儲存草稿). The validation messages clear after the draft is saved.
 
 - **Privacy policy URL:** `https://kaiyuan.github.io/jotxt/privacy.html`
-- **Single purpose:** clip the current page or selection into the user's own
-  self-hosted JOTXT workspace.
+- **Single purpose:** clip a page's main content or a text selection into the
+  user's own self-hosted JOTXT workspace.
 - **Remote code:** No. All JavaScript ships in the extension package.
 
 ## Permission justifications (English)

@@ -193,7 +193,7 @@ async function loadActiveTab() {
 
     state.extraction = data;
     if (!els.titleInput.value) els.titleInput.value = data.title || "";
-    state.mode = data.selection ? "selection" : "page";
+    state.mode = "page";
     state.structured = true;
     state.structureManualOff = false;
     state.edited = false;
