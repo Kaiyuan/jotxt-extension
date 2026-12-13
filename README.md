@@ -36,6 +36,13 @@ reads, where clips go, and what stays on the device. Copy-paste text for every
 Chrome Web Store “Privacy practices” field (permissions, single purpose, and data
 usage) is in [`CHROME-WEB-STORE.md`](CHROME-WEB-STORE.md).
 
+## Store listing images
+
+Ready-to-upload Chrome Web Store screenshots, the small promotional tile, the
+marquee tile, and the 128×128 store icon live in [`promo/`](promo/). The
+screenshots use the real popup with demo data, so they show the current beta
+build without mock browser chrome.
+
 ## Packaging and optional signed updates
 
 `tools/sign-extension.sh` builds a clean package containing only the runtime

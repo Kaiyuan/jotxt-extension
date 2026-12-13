@@ -158,6 +158,23 @@ Keep the private key offline and backed up. Losing it requires Chrome Web Store
 support and can take up to a week to recover. Never commit the private key;
 `.gitignore` already excludes `*.pem`, `*.key`, `/dist/`, and `/keys/`.
 
+## Store listing images
+
+Ready-to-upload assets are in [`promo/`](promo/). Upload them in this order:
+
+| File | Size | Slot |
+| --- | --- | --- |
+| `screenshot-1-save-the-web.png` | 1280×800 | Screenshot 1 |
+| `screenshot-2-structured-blocks.png` | 1280×800 | Screenshot 2 |
+| `screenshot-3-private-by-design.png` | 1280×800 | Screenshot 3 |
+| `screenshot-4-selection-mode.png` | 1280×800 | Screenshot 4 |
+| `small-promo-tile-440x280.png` | 440×280 | Small promo tile |
+| `marquee-1400x560.png` | 1400×560 | Marquee promo tile |
+| `store-icon-128.png` | 128×128 | Store icon |
+
+The screenshots show the real popup with demo data and a fictional article.
+Update them whenever the popup layout, feature set, or beta marker changes.
+
 ## Checklist
 
 1. Open **Developer Dashboard → your item → Privacy practices**.
@@ -168,5 +185,6 @@ support and can take up to a week to recover. Never commit the private key;
 6. Set **Remote code** to **No**.
 7. Enter the privacy policy URL above.
 8. Click **Save draft**, then submit the item for review.
-9. If you opted into Verified CRX Uploads, upload the signed `.crx` instead of
-   the `.zip` for every update.
+9. Upload the screenshots, promo tiles, and store icon from `promo/`.
+10. If you opted into Verified CRX Uploads, upload the signed `.crx` instead of
+    the `.zip` for every update.
