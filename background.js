@@ -1,66 +1,54 @@
 /*
- * JOTXT Web Clipper — Manifest V3 background service worker.
- * Kept self-contained: it only loads the extension's local i18n/common helpers
- * and talks to the configured JOTXT server with fetch().
+ * JOTXT Web Clipper — Manifest V3 background service worker / event page.
+ * Chrome runs this as a service worker (loading helpers via importScripts);
+ * Firefox runs it as an event page with the helper scripts listed before it.
+ * Both communicate with the configured JOTXT server using fetch().
  */
 "use strict";
 
-importScripts("i18n.js", "common.js");
+if (typeof importScripts === "function") {
+  importScripts("i18n.js", "common.js");
+}
 
 var C = JOTXT_COMMON;
 var I18N = JOTXT_I18N;
+var API = C.api();
 
 var MENU_SELECTION = "jotxt-save-selection";
 var MENU_PAGE = "jotxt-save-page";
 
-chrome.runtime.onInstalled.addListener(function () {
-  refreshMenus();
+API.runtime.onInstalled.addListener(function () {
+  refreshMenus().catch(function () {});
 });
 
-chrome.runtime.onStartup.addListener(function () {
-  refreshMenus();
+API.runtime.onStartup.addListener(function () {
+  refreshMenus().catch(function () {});
 });
 
-chrome.storage.onChanged.addListener(function (changes, area) {
+API.storage.onChanged.addListener(function (changes, area) {
   if (area === "local" && changes[C.STORAGE_KEY]) {
-    refreshMenus();
+    refreshMenus().catch(function () {});
   }
 });
 
-chrome.contextMenus.onClicked.addListener(function (info, tab) {
+API.contextMenus.onClicked.addListener(function (info, tab) {
   var wantSelection = info.menuItemId === MENU_SELECTION;
   if (!wantSelection && info.menuItemId !== MENU_PAGE) return;
-  clipFromMenu(info, tab, wantSelection);
+  clipFromMenu(info, tab, wantSelection).catch(function () {});
 });
 
-function refreshMenus() {
-  return C.loadSettings().then(function (settings) {
-    return new Promise(function (resolve) {
-      chrome.contextMenus.removeAll(function () {
-        void chrome.runtime.lastError;
-        chrome.contextMenus.create(
-          {
-            id: MENU_SELECTION,
-            title: I18N.t("menuSaveSelection", settings.language),
-            contexts: ["selection"]
-          },
-          function () {
-            void chrome.runtime.lastError;
-          }
-        );
-        chrome.contextMenus.create(
-          {
-            id: MENU_PAGE,
-            title: I18N.t("menuSavePage", settings.language),
-            contexts: ["page", "selection"]
-          },
-          function () {
-            void chrome.runtime.lastError;
-            resolve();
-          }
-        );
-      });
-    });
+async function refreshMenus() {
+  var settings = await C.loadSettings();
+  await C.contextMenusRemoveAll();
+  await C.contextMenusCreate({
+    id: MENU_SELECTION,
+    title: I18N.t("menuSaveSelection", settings.language),
+    contexts: ["selection"]
+  });
+  await C.contextMenusCreate({
+    id: MENU_PAGE,
+    title: I18N.t("menuSavePage", settings.language),
+    contexts: ["page", "selection"]
   });
 }
 
@@ -90,7 +78,7 @@ async function clipFromMenu(info, tab, wantSelection) {
       target.frameIds = [info.frameId];
     }
 
-    var results = await chrome.scripting.executeScript({
+    var results = await API.scripting.executeScript({
       target: target,
       func: C.extractFromPage,
       args: [C.MAX_CONTENT]
@@ -164,17 +152,14 @@ async function clipFromMenu(info, tab, wantSelection) {
 }
 
 function showNotification(language, titleKey, messageKey, vars, isError) {
-  chrome.notifications.create(
+  C.notificationsCreate(
     "jotxt-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
     {
       type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      iconUrl: API.runtime.getURL("icons/icon128.png"),
       title: I18N.t(titleKey, language, vars),
       message: I18N.t(messageKey, language, vars),
       priority: isError ? 2 : 0
-    },
-    function () {
-      void chrome.runtime.lastError;
     }
   );
 }

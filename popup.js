@@ -2,6 +2,7 @@
 
 var C = JOTXT_COMMON;
 var I18N = JOTXT_I18N;
+var API = C.api();
 
 var state = {
   settings: null,
@@ -52,7 +53,7 @@ async function init() {
     saveLabel: document.getElementById("saveLabel")
   };
 
-  var manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
+  var manifest = API.runtime && API.runtime.getManifest ? API.runtime.getManifest() : null;
   var versionLabel = document.getElementById("versionLabel");
   if (manifest && (manifest.version_name || manifest.version) && versionLabel) {
     versionLabel.textContent = "v" + (manifest.version_name || manifest.version);
@@ -148,11 +149,14 @@ function applyLanguage(language) {
 }
 
 function openOptions() {
-  var result = chrome.runtime.openOptionsPage();
-  if (result && typeof result.catch === "function") {
-    result.catch(function () {
-      chrome.tabs.create({ url: chrome.runtime.getURL("options.html") });
-    });
+  var fallback = function () {
+    API.tabs.create({ url: API.runtime.getURL("options.html") });
+  };
+  try {
+    var result = API.runtime.openOptionsPage();
+    if (result && typeof result.catch === "function") result.catch(fallback);
+  } catch (error) {
+    fallback();
   }
 }
 
@@ -161,7 +165,7 @@ async function loadActiveTab() {
 
   var tabs;
   try {
-    tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    tabs = await API.tabs.query({ active: true, currentWindow: true });
   } catch (error) {
     setStatusKey("errorCapturing", null, "error");
     return;
@@ -183,7 +187,7 @@ async function loadActiveTab() {
   }
 
   try {
-    var results = await chrome.scripting.executeScript({
+    var results = await API.scripting.executeScript({
       target: { tabId: tab.id },
       func: C.extractFromPage,
       args: [C.MAX_CONTENT]

@@ -4,23 +4,42 @@
 > `manifest.json` (`name` and `version_name`) and is shown in the popup and options
 > pages. Remove those markers when promoting a stable Chrome Web Store release.
 
-A Manifest V3 extension for Chrome and Edge that clips the page you are reading,
+A Manifest V3 extension for Chrome, Edge, and Firefox that clips the page you are reading,
 or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
-There is no build step and no external dependency: load the folder as-is.
+There is no build step and no external dependency: load the folder as-is. The shared
+root `manifest.json` includes both Chrome's `background.service_worker` and Firefox's
+`background.scripts` event page plus the `browser_specific_settings.gecko` ID.
 
 **Chrome Web Store:** <https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa>
 
 **License:** [GPL-3.0-or-later](LICENSE)
 
-## Install (Chrome or Edge)
+## Install (Chrome, Edge, or Firefox)
 
-### From the Chrome Web Store
+### From the Chrome Web Store (Chrome or Edge)
 
 1. Open the [JOTXT Web Clipper listing](https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa).
 2. Choose **Add to Chrome** (Edge also supports installing Chrome extensions) and confirm the permissions.
 3. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
 
-### From source (development)
+### Firefox
+
+Firefox does not install extensions from the Chrome Web Store. Load the extension
+temporarily for development or package the Firefox build for signing:
+
+1. Start your JOTXT server (for example `./jotxt` or `docker compose up -d`).
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Choose **Load Temporary Add-on** and select `manifest.json` in this `jotxt-extension/` folder.
+4. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
+
+Temporary add-ons stay active until Firefox restarts. For a permanent install,
+build `dist/jotxt-extension-0.0.2-firefox.zip` with `tools/sign-extension.sh --zip-only`
+(or `.	ools\sign-extension.cmd -ZipOnly` on Windows), submit it to
+[Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) for signing, and
+install the signed XPI. The extension uses the promise-based `browser.*` APIs in
+Firefox and the callback-compatible `chrome.*` APIs in Chromium browsers.
+
+### From source (Chrome or Edge development)
 
 1. Start your JOTXT server (for example `./jotxt` or `docker compose up -d`).
 2. Open `chrome://extensions` (or `edge://extensions`).
@@ -55,13 +74,19 @@ build without mock browser chrome.
 
 ## Packaging and optional signed updates
 
-`tools/sign-extension.sh` builds a clean package containing only the runtime
-files (no `.git`, `tools`, or docs):
+`tools/sign-extension.sh` builds clean packages containing only the runtime
+files (no `.git`, `tools`, or docs), with browser-specific manifests:
 
 ```bash
 tools/sign-extension.sh --zip-only
-# dist/jotxt-extension-0.0.2.zip
+# dist/jotxt-extension-0.0.2.zip          (Chrome Web Store manifest)
+# dist/jotxt-extension-0.0.2-firefox.zip  (Firefox MV3 event-page manifest)
 ```
+
+The script writes a Chrome manifest without Firefox-only keys and a Firefox
+manifest with `background.scripts` and `browser_specific_settings.gecko` (and
+without Chrome's `version_name`). The bash helper uses `python3` for the JSON
+manifest transformation; the PowerShell helper uses built-in JSON support.
 
 The Chrome Web Store dashboard may suggest protecting package updates with your
 own key ("Verified CRX Uploads"). **This is optional** — you can publish the ZIP
@@ -95,8 +120,9 @@ Use the PowerShell version or the `.cmd` launcher from the repository root:
 .\tools\sign-extension.cmd              # ZIP + signed dist\jotxt-extension-0.0.2.crx
 ```
 
-The launcher already runs PowerShell with `-ExecutionPolicy Bypass`. To call the
-script directly:
+The launcher already runs PowerShell with `-ExecutionPolicy Bypass`. Both the
+Linux/macOS and Windows helpers build the Chrome and Firefox ZIPs in one pass;
+the optional CRX signing step applies only to Chrome. To call the script directly:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -ZipOnly
@@ -148,7 +174,7 @@ options*):
 | **Language** | English, Simplified Chinese, Traditional Chinese, Japanese, or Korean. The choice is stored locally. |
 
 Press **Test connection** to call `GET /api/extension/v1/me` and confirm the URL and
-key. Settings live in `chrome.storage.local` under the single key `jotxtSettings`.
+key. Settings live in the extension's local storage (`chrome.storage.local` in Chromium or `browser.storage.local` in Firefox) under the single key `jotxtSettings`.
 The API key is stored locally in your browser profile (not synced by this extension);
 treat the browser profile as sensitive and revoke keys you no longer use.
 
@@ -221,14 +247,14 @@ Clip content is not sent anywhere else.
 
 ```
 jotxt-extension/
-├── manifest.json      MV3 manifest
+├── manifest.json      cross-browser MV3 manifest (Chrome service worker + Firefox event page)
 ├── popup.html/css/js  toolbar popup and page extraction
 ├── options.html/css/js settings, API key, test connection
-├── background.js      context menus + notifications service worker
-├── common.js          settings, URL normalization, block extraction, media import
+├── background.js      context menus + notifications (service worker / Firefox event page)
+├── common.js          settings, promise/callback API shim, extraction, media import
 ├── i18n.js            five-language dictionary and language detection
 ├── icons/             SVG source plus 16/48/128 PNGs
-├── tools/             clean package and optional CRX signing helper
+├── tools/             clean Chrome/Firefox packages and optional CRX signing helper
 └── README.md
 ```
 
@@ -246,14 +272,17 @@ under their respective licenses.
 
 ## Troubleshooting
 
-- **“Could not read this page”** — browser-internal pages (`chrome://`, the Web
-  Store, other extensions) cannot be scripted. Use a regular http(s) page.
+- **“Could not read this page”** — browser-internal pages (`chrome://`, `about:`,
+  the extension store, other extensions) cannot be scripted. Use a regular http(s) page.
 - **Connection failed / HTTP 401** — recheck the API key in Settings. The key is
   validated with `/api/extension/v1/me`.
 - **Network error** — confirm the server is running and that the Service URL has the
   right scheme and port. The JOTXT extension endpoints must allow CORS from any
   origin; if you proxy JOTXT, forward the `Authorization` header and do not strip
   CORS response headers.
+- **Firefox removes the extension after restarting** — that is expected for a
+  temporary add-on loaded from `about:debugging`. Use the Firefox ZIP and AMO
+  signing for a persistent installation.
 - **Nothing is clipped from a JavaScript app** — the extractor reads rendered text.
   Select the text manually and use **Selection**, or give the page a moment to load
   before opening the popup.

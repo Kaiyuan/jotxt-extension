@@ -400,8 +400,12 @@
   function detectLanguage() {
     var tag = "";
     try {
-      if (typeof chrome !== "undefined" && chrome.i18n && chrome.i18n.getUILanguage) {
-        tag = chrome.i18n.getUILanguage();
+      var api = null;
+      if (typeof browser !== "undefined" && browser.i18n) api = browser;
+      else if (typeof chrome !== "undefined" && chrome.i18n) api = chrome;
+      if (api && api.i18n && api.i18n.getUILanguage) {
+        var value = api.i18n.getUILanguage();
+        if (typeof value === "string") tag = value;
       }
     } catch (error) {
       tag = "";

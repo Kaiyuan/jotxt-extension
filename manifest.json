@@ -24,9 +24,23 @@
       "128": "icons/icon128.png"
     }
   },
-  "options_page": "options.html",
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "scripts": [
+      "i18n.js",
+      "common.js",
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "jotxt-web-clipper@kaiyuan.github.io",
+      "strict_min_version": "109.0"
+    }
   },
   "icons": {
     "16": "icons/icon16.png",

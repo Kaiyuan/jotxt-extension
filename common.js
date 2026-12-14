@@ -7,6 +7,82 @@
 
   var STORAGE_KEY = "jotxtSettings";
   var DEFAULT_SERVICE_URL = "http://localhost:58680";
+  var nativePromiseApi = Boolean(global.browser && global.browser.runtime);
+
+  function extensionApi() {
+    if (global.browser && global.browser.runtime) return global.browser;
+    if (global.chrome && global.chrome.runtime) return global.chrome;
+    return global.browser || global.chrome || null;
+  }
+
+  function isPromise(value) {
+    return Boolean(value && typeof value.then === "function");
+  }
+
+  function contextMenusRemoveAll() {
+    var api = extensionApi();
+    if (!api || !api.contextMenus) return Promise.resolve();
+    if (nativePromiseApi) {
+      try {
+        return Promise.resolve(api.contextMenus.removeAll()).catch(function () {});
+      } catch (error) {
+        return Promise.resolve();
+      }
+    }
+    return new Promise(function (resolve) {
+      try {
+        api.contextMenus.removeAll(function () {
+          void api.runtime.lastError;
+          resolve();
+        });
+      } catch (error) {
+        resolve();
+      }
+    });
+  }
+
+  function contextMenusCreate(options) {
+    var api = extensionApi();
+    if (!api || !api.contextMenus) return Promise.resolve();
+    if (nativePromiseApi) {
+      try {
+        return Promise.resolve(api.contextMenus.create(options)).catch(function () {});
+      } catch (error) {
+        return Promise.resolve();
+      }
+    }
+    return new Promise(function (resolve) {
+      try {
+        api.contextMenus.create(options, function () {
+          void api.runtime.lastError;
+          resolve();
+        });
+      } catch (error) {
+        resolve();
+      }
+    });
+  }
+
+  function notificationsCreate(id, options) {
+    var api = extensionApi();
+    if (!api || !api.notifications) return;
+    if (nativePromiseApi) {
+      try {
+        var maybe = api.notifications.create(id, options);
+        if (isPromise(maybe)) maybe.catch(function () {});
+      } catch (error) {
+        /* notifications are best-effort */
+      }
+      return;
+    }
+    try {
+      api.notifications.create(id, options, function () {
+        void api.runtime.lastError;
+      });
+    } catch (error) {
+      /* notifications are best-effort */
+    }
+  }
   var MAX_CONTENT = 20000;
   var MAX_MEDIA_BYTES = 24 * 1024 * 1024;
   var MAX_MEDIA_ITEMS = 30;
@@ -44,7 +120,8 @@
   }
 
   function loadSettings() {
-    return chrome.storage.local.get(STORAGE_KEY).then(
+    var api = extensionApi();
+    return Promise.resolve(api.storage.local.get(STORAGE_KEY)).then(
       function (data) {
         var stored = data && data[STORAGE_KEY] ? data[STORAGE_KEY] : {};
         var fallback = defaultSettings();
@@ -77,7 +154,8 @@
     payload.defaultFolderId = String(payload.defaultFolderId || "").trim();
     var data = {};
     data[STORAGE_KEY] = payload;
-    return chrome.storage.local.set(data).then(function () {
+    var api = extensionApi();
+    return Promise.resolve(api.storage.local.set(data)).then(function () {
       return payload;
     });
   }
@@ -224,7 +302,7 @@
   }
 
   /*
-   * Runs inside the active tab through chrome.scripting.executeScript.
+   * Runs inside the active tab through the extension scripting API.
    * It must not reference any outer variables: only its `maxLength` argument
    * and page globals are available in the serialized function.
    */
@@ -1051,6 +1129,10 @@
   }
 
   global.JOTXT_COMMON = {
+    api: extensionApi,
+    contextMenusRemoveAll: contextMenusRemoveAll,
+    contextMenusCreate: contextMenusCreate,
+    notificationsCreate: notificationsCreate,
     STORAGE_KEY: STORAGE_KEY,
     DEFAULT_SERVICE_URL: DEFAULT_SERVICE_URL,
     MAX_CONTENT: MAX_CONTENT,

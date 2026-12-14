@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# Build a clean Chrome Web Store package and, optionally, a signed CRX for
-# "Verified CRX Uploads". The private key never leaves this machine and must
+# Build clean Chrome and Firefox packages and, optionally, a signed Chrome CRX
+# for "Verified CRX Uploads". The private key never leaves this machine and must
 # never be committed. Read README.md → "Optional: Verified CRX Uploads" first.
 #
 # Usage:
 #   tools/sign-extension.sh --init-key    generate the key pair once (private + public)
 #   tools/sign-extension.sh --public-key  rewrite dist/jotxt-extension-public.pem
-#   tools/sign-extension.sh --zip-only    build dist/jotxt-extension-<version>.zip
-#   tools/sign-extension.sh               build the ZIP and a signed CRX
+#   tools/sign-extension.sh --zip-only    build Chrome and Firefox ZIP packages
+#   tools/sign-extension.sh               build the ZIPs and a signed Chrome CRX
 #
 set -euo pipefail
 
@@ -17,19 +17,20 @@ KEY_DIR="$ROOT/keys"
 KEY="${JOTXT_SIGNING_KEY:-$KEY_DIR/jotxt-extension.pem}"
 DIST="$ROOT/dist"
 STAGE="$DIST/package"
+FIREFOX_STAGE="$DIST/firefox-package"
 CHROME_BIN="${CHROME_BIN:-}"
 
 usage() {
   cat <<'EOF'
-Build a clean Chrome Web Store package and, optionally, a signed CRX for
-"Verified CRX Uploads". The private key never leaves this machine and must
+Build clean Chrome and Firefox packages and, optionally, a signed Chrome CRX
+for "Verified CRX Uploads". The private key never leaves this machine and must
 never be committed. Read README.md → "Optional: Verified CRX Uploads" first.
 
 Usage:
   tools/sign-extension.sh --init-key    generate the key pair once (private + public)
   tools/sign-extension.sh --public-key  rewrite dist/jotxt-extension-public.pem
-  tools/sign-extension.sh --zip-only    build dist/jotxt-extension-<version>.zip
-  tools/sign-extension.sh               build the ZIP and a signed CRX
+  tools/sign-extension.sh --zip-only    build Chrome and Firefox ZIP packages
+  tools/sign-extension.sh               build the ZIPs and a signed Chrome CRX
 EOF
 }
 
@@ -67,27 +68,64 @@ detect_chrome() {
   return 1
 }
 
-stage_package() {
-  rm -rf "$STAGE"
-  mkdir -p "$STAGE/icons"
-  cp "$ROOT/manifest.json" \
-     "$ROOT/background.js" \
+copy_runtime_files() {
+  local target="$1"
+  mkdir -p "$target/icons"
+  cp "$ROOT/background.js" \
      "$ROOT/common.js" \
      "$ROOT/i18n.js" \
      "$ROOT/popup.html" "$ROOT/popup.css" "$ROOT/popup.js" \
      "$ROOT/options.html" "$ROOT/options.css" "$ROOT/options.js" \
      "$ROOT/LICENSE" "$ROOT/NOTICE" \
-     "$STAGE/"
-  cp "$ROOT"/icons/* "$STAGE/icons/"
+     "$target/"
+  cp "$ROOT"/icons/* "$target/icons/"
+}
+
+write_stage_manifest() {
+  local target="$1" browser="$2"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required to write browser-specific manifest files." >&2
+    exit 1
+  fi
+  python3 - "$ROOT/manifest.json" "$target/manifest.json" "$browser" <<'PY'
+import json, sys
+source, destination, browser = sys.argv[1:4]
+with open(source, encoding="utf-8") as handle:
+    manifest = json.load(handle)
+background = manifest.get("background") or {}
+if browser == "chrome":
+    manifest.pop("browser_specific_settings", None)
+    manifest["background"] = {"service_worker": background.get("service_worker", "background.js")}
+else:
+    manifest.pop("version_name", None)
+    manifest["background"] = {
+        "scripts": background.get("scripts") or ["i18n.js", "common.js", "background.js"]
+    }
+with open(destination, "w", encoding="utf-8") as handle:
+    json.dump(manifest, handle, indent=2, ensure_ascii=False)
+    handle.write("\n")
+PY
+}
+
+stage_package() {
+  rm -rf "$STAGE"
+  copy_runtime_files "$STAGE"
+  write_stage_manifest "$STAGE" chrome
+}
+
+stage_firefox_package() {
+  rm -rf "$FIREFOX_STAGE"
+  copy_runtime_files "$FIREFOX_STAGE"
+  write_stage_manifest "$FIREFOX_STAGE" firefox
 }
 
 zip_package() {
-  local output="$1"
+  local stage="$1" output="$2"
   rm -f "$output"
   if command -v zip >/dev/null 2>&1; then
-    (cd "$STAGE" && zip -qr "$output" .)
+    (cd "$stage" && zip -qr "$output" .)
   elif command -v python3 >/dev/null 2>&1; then
-    python3 - "$STAGE" "$output" <<'PY'
+    python3 - "$stage" "$output" <<'PY'
 import os, sys, zipfile
 stage, output = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -148,11 +186,15 @@ case "${1:-}" in
 esac
 
 stage_package
+stage_firefox_package
 
 VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/manifest.json" | head -1)"
 ZIP="$DIST/jotxt-extension-${VERSION:-dev}.zip"
-zip_package "$ZIP"
-echo "Clean package:  $ZIP"
+FIREFOX_ZIP="$DIST/jotxt-extension-${VERSION:-dev}-firefox.zip"
+zip_package "$STAGE" "$ZIP"
+echo "Chrome package:  $ZIP"
+zip_package "$FIREFOX_STAGE" "$FIREFOX_ZIP"
+echo "Firefox package: $FIREFOX_ZIP"
 
 if [[ "$ZIP_ONLY" == "1" ]]; then
   exit 0

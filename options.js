@@ -2,6 +2,7 @@
 
 var C = JOTXT_COMMON;
 var I18N = JOTXT_I18N;
+var API = C.api();
 
 var state = {
   settings: null,
@@ -14,7 +15,7 @@ var state = {
 var els = {};
 
 document.addEventListener("DOMContentLoaded", function () {
-  var manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
+  var manifest = API.runtime && API.runtime.getManifest ? API.runtime.getManifest() : null;
   var versionLabel = document.getElementById("versionLabel");
   if (manifest && (manifest.version_name || manifest.version) && versionLabel) {
     versionLabel.textContent = "v" + (manifest.version_name || manifest.version);
@@ -230,7 +231,12 @@ function openJotxt() {
     els.serviceUrl.focus();
     return;
   }
-  chrome.tabs.create({ url: serviceUrl });
+  try {
+    var result = API.tabs.create({ url: serviceUrl });
+    if (result && typeof result.catch === "function") result.catch(function () {});
+  } catch (error) {
+    /* opening a new tab is best-effort */
+  }
 }
 
 function setStatus(message, tone) {

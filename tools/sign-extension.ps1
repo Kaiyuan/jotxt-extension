@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build a clean Chrome Web Store package and optionally sign a CRX on Windows.
+  Build clean Chrome and Firefox packages and optionally sign a Chrome CRX on Windows.
 
 .DESCRIPTION
   Mirrors tools/sign-extension.sh. The private key never leaves this machine
@@ -30,6 +30,7 @@ if (-not $KeyPath) {
 }
 $Dist = Join-Path $Root "dist"
 $Stage = Join-Path $Dist "package"
+$FirefoxStage = Join-Path $Dist "firefox-package"
 $ManifestPath = Join-Path $Root "manifest.json"
 
 function Find-OpenSSL {
@@ -123,11 +124,10 @@ function Write-PublicKey {
   return $public
 }
 
-function New-Stage {
-  if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
-  New-Item -ItemType Directory -Path (Join-Path $Stage "icons") -Force | Out-Null
+function Copy-RuntimeFiles([string]$Target) {
+  if (Test-Path $Target) { Remove-Item $Target -Recurse -Force }
+  New-Item -ItemType Directory -Path (Join-Path $Target "icons") -Force | Out-Null
   $files = @(
-    "manifest.json",
     "background.js",
     "common.js",
     "i18n.js",
@@ -141,16 +141,34 @@ function New-Stage {
     "NOTICE"
   )
   foreach ($file in $files) {
-    Copy-Item (Join-Path $Root $file) (Join-Path $Stage $file) -Force
+    Copy-Item (Join-Path $Root $file) (Join-Path $Target $file) -Force
   }
-  Copy-Item (Join-Path $Root "icons\*") (Join-Path $Stage "icons") -Force
+  Copy-Item (Join-Path $Root "icons\*") (Join-Path $Target "icons") -Force
 }
 
-function New-Zip([string]$Path) {
+function Write-StageManifest([string]$Target, [string]$Browser) {
+  $manifest = Get-Content $ManifestPath -Raw | ConvertFrom-Json
+  if ($Browser -eq "chrome") {
+    $manifest.PSObject.Properties.Remove("browser_specific_settings")
+    $manifest.background = [pscustomobject]@{ service_worker = "background.js" }
+  } else {
+    $manifest.PSObject.Properties.Remove("version_name")
+    $manifest.background = [pscustomobject]@{ scripts = @("i18n.js", "common.js", "background.js") }
+  }
+  $json = $manifest | ConvertTo-Json -Depth 10
+  Set-Content -Path (Join-Path $Target "manifest.json") -Value $json -Encoding UTF8
+}
+
+function New-Stage([string]$Target, [string]$Browser) {
+  Copy-RuntimeFiles $Target
+  Write-StageManifest $Target $Browser
+}
+
+function New-Zip([string]$StagePath, [string]$Path) {
   if (Test-Path $Path) { Remove-Item $Path -Force }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
-    $Stage,
+    $StagePath,
     $Path,
     [System.IO.Compression.CompressionLevel]::Optimal,
     $false
@@ -194,10 +212,14 @@ if ($PublicKey) {
 $version = (Get-Content $ManifestPath -Raw | ConvertFrom-Json).version
 if (-not $version) { $version = "dev" }
 
-New-Stage
+New-Stage $Stage "chrome"
+New-Stage $FirefoxStage "firefox"
 $zip = Join-Path $Dist ("jotxt-extension-{0}.zip" -f $version)
-New-Zip $zip
-Write-Host "Clean package:  $zip"
+$firefoxZip = Join-Path $Dist ("jotxt-extension-{0}-firefox.zip" -f $version)
+New-Zip $Stage $zip
+Write-Host "Chrome package:  $zip"
+New-Zip $FirefoxStage $firefoxZip
+Write-Host "Firefox package: $firefoxZip"
 
 if ($ZipOnly) { exit 0 }
 
