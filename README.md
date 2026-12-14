@@ -8,7 +8,9 @@ A Manifest V3 extension for Chrome, Edge, and Firefox that clips the page you ar
 or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
 There is no build step and no external dependency: load the folder as-is. The shared
 root `manifest.json` includes both Chrome's `background.service_worker` and Firefox's
-`background.scripts` event page plus the `browser_specific_settings.gecko` ID.
+`background.scripts` event page plus the `browser_specific_settings.gecko` ID,
+Firefox 140+ minimum version, and the required `data_collection_permissions`
+declaration (`none` — the extension does not collect or transmit usage data).
 
 **Chrome Web Store:** <https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa>
 
