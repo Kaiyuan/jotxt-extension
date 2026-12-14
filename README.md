@@ -2,7 +2,7 @@
 
 > **Beta.** This clipper is currently published as a beta. The beta marker lives in
 > `manifest.json` (`name` and `version_name`) and is shown in the popup and options
-> pages. Remove those markers when promoting a stable Chrome Web Store release.
+> pages. Remove those markers when promoting a stable store release.
 
 A Manifest V3 extension for Chrome, Edge, and Firefox that clips the page you are reading,
 or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
@@ -15,6 +15,8 @@ collect or transmit usage data).
 
 **Chrome Web Store:** <https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa>
 
+**Firefox Add-ons:** <https://addons.mozilla.org/zh-CN/firefox/addon/jotxt-web-clipper/>
+
 **License:** [GPL-3.0-or-later](LICENSE)
 
 ## Install (Chrome, Edge, or Firefox)
@@ -25,22 +27,25 @@ collect or transmit usage data).
 2. Choose **Add to Chrome** (Edge also supports installing Chrome extensions) and confirm the permissions.
 3. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
 
-### Firefox
+### From Firefox Add-ons (Firefox)
 
-Firefox does not install extensions from the Chrome Web Store. Load the extension
-temporarily for development or package the Firefox build for signing:
+1. Open [JOTXT Web Clipper on Firefox Add-ons](https://addons.mozilla.org/zh-CN/firefox/addon/jotxt-web-clipper/).
+2. Choose **Add to Firefox** and confirm the permissions.
+3. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
+
+### Temporary Firefox install (development)
 
 1. Start your JOTXT server (for example `./jotxt` or `docker compose up -d`).
 2. Open `about:debugging#/runtime/this-firefox` in Firefox.
 3. Choose **Load Temporary Add-on** and select `manifest.json` in this `jotxt-extension/` folder.
 4. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
 
-Temporary add-ons stay active until Firefox restarts. For a permanent install,
-build `dist/jotxt-extension-0.0.3-firefox.zip` with `tools/sign-extension.sh --zip-only`
-(or `.	ools\sign-extension.cmd -ZipOnly` on Windows), submit it to
-[Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) for signing, and
-install the signed XPI. The extension uses the promise-based `browser.*` APIs in
-Firefox and the callback-compatible `chrome.*` APIs in Chromium browsers.
+Temporary add-ons stay active until Firefox restarts. You can also build
+`dist/jotxt-extension-0.0.3-firefox.zip` with `tools/sign-extension.sh --zip-only`
+(or `.\tools\sign-extension.cmd -ZipOnly` on Windows) and submit it to
+[Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) for signing.
+The extension uses the promise-based `browser.*` APIs in Firefox and the
+callback-compatible `chrome.*` APIs in Chromium browsers.
 
 ### From source (Chrome or Edge development)
 
