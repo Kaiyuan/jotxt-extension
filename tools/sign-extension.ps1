@@ -149,14 +149,20 @@ function Copy-RuntimeFiles([string]$Target) {
 function Write-StageManifest([string]$Target, [string]$Browser) {
   $manifest = Get-Content $ManifestPath -Raw | ConvertFrom-Json
   if ($Browser -eq "chrome") {
-    $manifest.PSObject.Properties.Remove("browser_specific_settings")
+    if ($manifest.PSObject.Properties.Name -contains "browser_specific_settings") {
+      $manifest.PSObject.Properties.Remove("browser_specific_settings")
+    }
     $manifest.background = [pscustomobject]@{ service_worker = "background.js" }
   } else {
-    $manifest.PSObject.Properties.Remove("version_name")
+    if ($manifest.PSObject.Properties.Name -contains "version_name") {
+      $manifest.PSObject.Properties.Remove("version_name")
+    }
     $manifest.background = [pscustomobject]@{ scripts = @("i18n.js", "common.js", "background.js") }
   }
   $json = $manifest | ConvertTo-Json -Depth 10
-  Set-Content -Path (Join-Path $Target "manifest.json") -Value $json -Encoding UTF8
+  # Write UTF-8 without BOM so both Chrome and Firefox accept manifest.json.
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText((Join-Path $Target "manifest.json"), $json + "`n", $utf8NoBom)
 }
 
 function New-Stage([string]$Target, [string]$Browser) {

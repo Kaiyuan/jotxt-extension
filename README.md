@@ -112,21 +112,42 @@ key; only the public key is shared with the store.
 
 ### Windows
 
-Use the PowerShell version or the `.cmd` launcher from the repository root:
+#### Package the extension ZIPs (no key or Chrome required)
+
+Open PowerShell in the repository root and run the `.cmd` launcher:
 
 ```powershell
+.\tools\sign-extension.cmd -ZipOnly
+```
+
+This creates both ready-to-upload packages:
+
+- `dist\jotxt-extension-0.0.2.zip` — Chrome / Edge (clean Chrome manifest)
+- `dist\jotxt-extension-0.0.2-firefox.zip` — Firefox (MV3 event-page manifest with Gecko ID)
+
+`-ZipOnly` needs only built-in Windows PowerShell/.NET ZIP support: no Python,
+OpenSSL, or Chrome installation is required. The `.cmd` launcher runs
+PowerShell with `-ExecutionPolicy Bypass`, so it also works when script
+execution is disabled by policy. To call the PowerShell script directly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -ZipOnly
+```
+
+#### Optional Chrome CRX signing
+
+Besides the two ZIPs, the same helper can print the public key or build a signed
+CRX for Chrome Web Store "Verified CRX Uploads":
+
+```powershell
+.\tools\sign-extension.cmd -InitKey     # once; creates keys\jotxt-extension.pem + public key
 .\tools\sign-extension.cmd -PublicKey   # print dist\jotxt-extension-public.pem
-.\tools\sign-extension.cmd -ZipOnly     # dist\jotxt-extension-0.0.2.zip
-.\tools\sign-extension.cmd              # ZIP + signed dist\jotxt-extension-0.0.2.crx
+.\tools\sign-extension.cmd              # ZIPs + signed dist\jotxt-extension-0.0.2.crx
 ```
 
-The launcher already runs PowerShell with `-ExecutionPolicy Bypass`. Both the
-Linux/macOS and Windows helpers build the Chrome and Firefox ZIPs in one pass;
-the optional CRX signing step applies only to Chrome. To call the script directly:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\sign-extension.ps1 -ZipOnly
-```
+The CRX signing step applies only to Chrome. It requires the private key and a
+local Chrome/Chromium executable; use `-ChromePath` if Chrome is not detected
+automatically. The Firefox ZIP is built in the same pass without signing.
 
 Chrome is detected from `PATH`, the registry, and the usual install folders. If
 it is not found, pass the executable explicitly:
