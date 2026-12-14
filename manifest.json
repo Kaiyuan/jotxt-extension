@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "JOTXT Web Clipper",
-  "version": "0.0.2",
-  "version_name": "0.0.2 beta",
+  "version": "0.0.3",
+  "version_name": "0.0.3 beta",
   "description": "Clip a page's main content or your selection into a self-hosted JOTXT workspace.",
   "permissions": [
     "storage",

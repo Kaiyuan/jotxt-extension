@@ -33,7 +33,7 @@ temporarily for development or package the Firefox build for signing:
 4. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
 
 Temporary add-ons stay active until Firefox restarts. For a permanent install,
-build `dist/jotxt-extension-0.0.2-firefox.zip` with `tools/sign-extension.sh --zip-only`
+build `dist/jotxt-extension-0.0.3-firefox.zip` with `tools/sign-extension.sh --zip-only`
 (or `.	ools\sign-extension.cmd -ZipOnly` on Windows), submit it to
 [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) for signing, and
 install the signed XPI. The extension uses the promise-based `browser.*` APIs in
@@ -51,7 +51,7 @@ Updates are picked up by pressing **Reload** on the extension card after files c
 
 ## Beta status
 
-`manifest.json` marks this build as beta with `version_name` (`0.0.2 beta`),
+`manifest.json` marks this build as beta with `version_name` (`0.0.3 beta`),
 which Chrome shows alongside the numeric version. The popup and options pages
 also show a small **BETA** badge, while the extension and store listing name stay
 stable as “JOTXT Web Clipper”. To promote a stable store release, remove
@@ -79,8 +79,8 @@ files (no `.git`, `tools`, or docs), with browser-specific manifests:
 
 ```bash
 tools/sign-extension.sh --zip-only
-# dist/jotxt-extension-0.0.2.zip          (Chrome Web Store manifest)
-# dist/jotxt-extension-0.0.2-firefox.zip  (Firefox MV3 event-page manifest)
+# dist/jotxt-extension-0.0.3.zip          (Chrome Web Store manifest)
+# dist/jotxt-extension-0.0.3-firefox.zip  (Firefox MV3 event-page manifest)
 ```
 
 The script writes a Chrome manifest without Firefox-only keys and a Firefox
@@ -122,8 +122,8 @@ Open PowerShell in the repository root and run the `.cmd` launcher:
 
 This creates both ready-to-upload packages:
 
-- `dist\jotxt-extension-0.0.2.zip` — Chrome / Edge (clean Chrome manifest)
-- `dist\jotxt-extension-0.0.2-firefox.zip` — Firefox (MV3 event-page manifest with Gecko ID)
+- `dist\jotxt-extension-0.0.3.zip` — Chrome / Edge (clean Chrome manifest)
+- `dist\jotxt-extension-0.0.3-firefox.zip` — Firefox (MV3 event-page manifest with Gecko ID)
 
 `-ZipOnly` needs only built-in Windows PowerShell/.NET ZIP support: no Python,
 OpenSSL, or Chrome installation is required. The `.cmd` launcher runs
@@ -142,7 +142,7 @@ CRX for Chrome Web Store "Verified CRX Uploads":
 ```powershell
 .\tools\sign-extension.cmd -InitKey     # once; creates keys\jotxt-extension.pem + public key
 .\tools\sign-extension.cmd -PublicKey   # print dist\jotxt-extension-public.pem
-.\tools\sign-extension.cmd              # ZIPs + signed dist\jotxt-extension-0.0.2.crx
+.\tools\sign-extension.cmd              # ZIPs + signed dist\jotxt-extension-0.0.3.crx
 ```
 
 The CRX signing step applies only to Chrome. It requires the private key and a
