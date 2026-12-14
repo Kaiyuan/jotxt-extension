@@ -122,22 +122,20 @@ stage_firefox_package() {
 zip_package() {
   local stage="$1" output="$2"
   rm -f "$output"
-  if command -v zip >/dev/null 2>&1; then
-    (cd "$stage" && zip -qr "$output" .)
-  elif command -v python3 >/dev/null 2>&1; then
-    python3 - "$stage" "$output" <<'PY'
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required to build the package." >&2
+    exit 1
+  fi
+  python3 - "$stage" "$output" <<'PY'
 import os, sys, zipfile
 stage, output = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
     for base, _dirs, files in os.walk(stage):
-        for name in files:
+        for name in sorted(files):
             path = os.path.join(base, name)
-            archive.write(path, os.path.relpath(path, stage))
+            entry = os.path.relpath(path, stage).replace(os.sep, "/").replace("\\", "/")
+            archive.write(path, entry)
 PY
-  else
-    echo "zip or python3 is required to build the package." >&2
-    exit 1
-  fi
 }
 
 case "${1:-}" in

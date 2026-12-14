@@ -172,13 +172,25 @@ function New-Stage([string]$Target, [string]$Browser) {
 
 function New-Zip([string]$StagePath, [string]$Path) {
   if (Test-Path $Path) { Remove-Item $Path -Force }
+  Add-Type -AssemblyName System.IO.Compression
   Add-Type -AssemblyName System.IO.Compression.FileSystem
-  [System.IO.Compression.ZipFile]::CreateFromDirectory(
-    $StagePath,
-    $Path,
-    [System.IO.Compression.CompressionLevel]::Optimal,
-    $false
-  )
+  $root = (Resolve-Path $StagePath).Path
+  $archive = [System.IO.Compression.ZipFile]::Open($Path, [System.IO.Compression.ZipArchiveMode]::Create)
+  try {
+    Get-ChildItem -Path $root -Recurse -File | Sort-Object FullName | ForEach-Object {
+      $relative = $_.FullName.Substring($root.Length) -replace '^[\\/]+', ''
+      # AMO/Chrome require forward-slash entry names even on Windows.
+      $entryName = $relative -replace '\\', '/'
+      [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $archive,
+        $_.FullName,
+        $entryName,
+        [System.IO.Compression.CompressionLevel]::Optimal
+      ) | Out-Null
+    }
+  } finally {
+    $archive.Dispose()
+  }
 }
 
 if ($InitKey) {
