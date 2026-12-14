@@ -5,6 +5,8 @@ Open the item in the Developer Dashboard, go to **Privacy practices**
 (隱私權實務規範), paste the text below into the matching fields, then click
 **Save draft** (儲存草稿). The validation messages clear after the draft is saved.
 
+**Live listing:** <https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa>
+
 - **Privacy policy URL:** `https://kaiyuan.github.io/jotxt/privacy.html`
 - **Single purpose:** clip a page's main content or a text selection into the
   user's own self-hosted JOTXT workspace.

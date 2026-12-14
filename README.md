@@ -8,9 +8,19 @@ A Manifest V3 extension for Chrome and Edge that clips the page you are reading,
 or just your selected text, into a self-hosted [JOTXT](https://github.com/Kaiyuan/jotxt) workspace.
 There is no build step and no external dependency: load the folder as-is.
 
+**Chrome Web Store:** <https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa>
+
 **License:** [GPL-3.0-or-later](LICENSE)
 
 ## Install (Chrome or Edge)
+
+### From the Chrome Web Store
+
+1. Open the [JOTXT Web Clipper listing](https://chromewebstore.google.com/detail/jotxt-web-clipper/fjhfodkpakmldpbccfeilnophklciifa).
+2. Choose **Add to Chrome** (Edge also supports installing Chrome extensions) and confirm the permissions.
+3. Pin **JOTXT Web Clipper** to the toolbar, then open the extension settings to set your JOTXT **Service URL** and API key.
+
+### From source (development)
 
 1. Start your JOTXT server (for example `./jotxt` or `docker compose up -d`).
 2. Open `chrome://extensions` (or `edge://extensions`).
